@@ -1,0 +1,11 @@
+// Configuração global da Life Investment.
+// GOOGLE_CLIENT_ID: crie um "OAuth Client ID (Web application)" na Google Cloud Console
+// (ver README.md). Também pode ser colado em Definições dentro da app.
+export const CONFIG = {
+  APP_VERSION: '0.2.0',
+  GOOGLE_CLIENT_ID: '',
+  DRIVE_FOLDER: 'Life Investment',
+  RECEIPTS_FOLDER: 'Recibos',
+  SHEET_NAME: 'Life Investment - Dados',
+  VERSION_FILE: 'life-investment-version.json',
+};

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 576">
+  <title>LifeInvest</title>
+  <rect width="1280" height="576" fill="#020912"/>
+  <g transform="translate(32 32)">
+    <rect x="16" y="16" width="480" height="480" rx="96" fill="#07121e" stroke="#1e90ff" stroke-width="24"/>
+    <path d="M96 246 V420 H284 V246" fill="#0c1a29"/>
+    <path d="M96 246 V420 H284 V246" fill="none" stroke="#eef3f7" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M62 268 L190 150 L318 268" fill="none" stroke="#eef3f7" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="148" y="294" width="84" height="126" rx="12" fill="#ffc72c"/>
+    <text x="190" y="388" font-family="Arial, Helvetica, sans-serif" font-size="88" font-weight="800" fill="#020912" text-anchor="middle">$</text>
+    <path d="M290 430 H330 V378 H372 V326 H414 V176" fill="none" stroke="#00a39a" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M374 214 L414 168 L454 214" fill="none" stroke="#00a39a" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <text x="590" y="352" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="800" letter-spacing="-2"><tspan fill="#d8dfe6">Life</tspan><tspan fill="#ffc72c">Invest</tspan></text>
+</svg>
