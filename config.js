@@ -2,7 +2,7 @@
 // GOOGLE_CLIENT_ID: crie um "OAuth Client ID (Web application)" na Google Cloud Console
 // (ver README.md). Também pode ser colado em Definições dentro da app.
 export const CONFIG = {
-  APP_VERSION: '0.2.0',
+  APP_VERSION: '0.2.1',
   GOOGLE_CLIENT_ID: '',
   DRIVE_FOLDER: 'Life Investment',
   RECEIPTS_FOLDER: 'Recibos',
