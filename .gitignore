@@ -1,2 +1,8 @@
 .claude/
 *.log
+
+# Pacote Android do PWABuilder (contém a chave de assinatura) — nunca publicar
+*Google Play package*
+*.keystore
+*.jks
+signing-key-info.txt
