@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.lifeinvest2026.twa",
+      "sha256_cert_fingerprints": ["0E:D8:31:E6:15:38:7F:3A:0B:A4:45:C8:A8:CD:87:0E:DA:6A:F4:54:19:7F:1B:C1:AB:D6:A7:90:E9:A6:1D:DF"]
+    }
+  }
+]
