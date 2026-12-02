@@ -1,4 +1,4 @@
-import { update, totalIncome, totalExpense, savingOf, totalSavings, monthLabel, dataMonths } from '../store.js';
+import { setSaving, totalIncome, totalExpense, savingOf, totalSavings, monthLabel, dataMonths } from '../store.js';
 import { pageHead, money, pct, esc, toast, readNum } from '../ui.js';
 
 export function render(el, ctx) {
@@ -49,7 +49,7 @@ export function render(el, ctx) {
   </section>`;
 
   const form = el.querySelector('#savForm');
-  const save = v => { update(s => { if (v > 0) s.savings[m] = v; else delete s.savings[m]; }); toast('Poupança guardada ✔', 'ok'); };
+  const save = v => { setSaving(m, v > 0 ? v : 0); toast('Poupança guardada ✔', 'ok'); };
   form.onsubmit = e => {
     e.preventDefault();
     const v = form.amount.value.trim() === '' ? 0 : readNum(form.amount);

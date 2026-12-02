@@ -2,8 +2,8 @@ import { CONFIG } from '../config.js';
 import { getState, subscribe, thisMonth, addMonths, monthLabel } from './store.js';
 import { SECTIONS, $, toast } from './ui.js';
 import { destroyCharts } from './charts.js';
-import { isConnected, isConfigured, onStatus } from './google.js';
-import { startDailyCheck } from './updates.js';
+import { isConnected, isConfigured, onStatus, connect, sync, startAutoSync } from './google.js';
+import { startDailyCheck, showBanner, clearBanner } from './updates.js';
 
 const NAV = SECTIONS.filter(s => s.id !== 'definicoes');
 
@@ -47,12 +47,38 @@ async function render() {
   lastRoute = id;
 }
 
+// Indicador de sincronização no topo (no telemóvel mostra só o ícone). Tocar: liga o Google ou sincroniza já.
+let lastStatus = '';
 function syncPill(status) {
+  if (status) lastStatus = status;
   const el = $('#syncStatus');
-  if (!isConfigured()) { el.textContent = '☁️ Google por configurar'; return; }
-  const map = { syncing: '🔄 A sincronizar…', error: '⚠️ Erro de sincronização' };
-  el.textContent = map[status] || (isConnected() ? '✅ Google ligado' : '⭕ Google desligado');
+  const m = getState().meta;
+  let ico, txt;
+  if (!isConfigured()) { ico = '☁️'; txt = 'Google por configurar'; }
+  else if (lastStatus === 'syncing') { ico = '🔄'; txt = 'A sincronizar…'; }
+  else if (lastStatus === 'error' && isConnected()) { ico = '⚠️'; txt = 'Erro de sincronização — tocar para tentar'; }
+  else if (!isConnected()) { ico = m.dirty ? '⚠️' : '⭕'; txt = m.dirty ? 'Alterações por enviar — tocar para ligar' : 'Google desligado — tocar para ligar'; }
+  else {
+    ico = m.dirty ? '⏳' : '✅';
+    txt = m.lastSync ? `Sincronizado às ${new Date(m.lastSync).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : 'Google ligado';
+  }
+  el.innerHTML = `<span class="sp-ico">${ico}</span><span class="sp-txt">${txt}</span>`;
+  el.title = txt;
+  el.classList.toggle('warn', ico === '⚠️');
 }
+
+async function onPillClick() {
+  if (!isConfigured()) { ctx.go('definicoes'); return; }
+  try {
+    if (!isConnected()) await connect();
+    const r = await sync();
+    toast({ pulled: '📥 Dados novos recebidos', pushed: '📤 Alterações enviadas', both: '🔄 Dados enviados e recebidos', same: '✅ Tudo sincronizado' }[r], 'ok');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// Dados que chegam do outro telemóvel não apagam o que está a ser escrito: espera que termine.
+let renderLater = false;
+const editing = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $('#main').contains(a); };
 
 function init() {
   const theme = getState().settings.theme;
@@ -62,10 +88,20 @@ function init() {
   $('#nextMonth').onclick = () => ctx.setMonth(addMonths(ctx.month, 1));
   $('#monthInput').onchange = e => e.target.value && ctx.setMonth(e.target.value);
   window.addEventListener('hashchange', render);
-  subscribe(() => render());
-  onStatus(syncPill);
+  subscribe((s, reason) => {
+    if (reason === 'remote' && editing()) { renderLater = true; return; }
+    render();
+  });
+  document.addEventListener('focusout', () => setTimeout(() => { if (renderLater && !editing()) { renderLater = false; render(); } }, 400));
+  $('#syncStatus').onclick = onPillClick;
+  onStatus(status => {
+    syncPill(status);
+    if (status === 'pending' && !isConnected()) {
+      showBanner('⚠️ Há alterações por enviar para o Google (a sessão Google expira ao fim de 1 hora).', 'Ligar e enviar', onPillClick);
+    } else if (status === 'synced' || status === 'connected') clearBanner();
+  });
   syncPill();
-  setInterval(() => syncPill(), 60_000);
+  setInterval(() => syncPill(), 30_000);
 
   if (new URLSearchParams(location.search).has('share')) {
     sessionStorage.setItem('lifeinvest.share', '1');
@@ -76,6 +112,7 @@ function init() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e));
   }
+  startAutoSync();
   startDailyCheck();
 }
 

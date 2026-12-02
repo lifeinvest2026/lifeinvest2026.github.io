@@ -1,7 +1,11 @@
 // Ligação à conta Google: dados no Google Sheets, recibos e atualizações no Google Drive.
 // Usa o login oficial da Google (OAuth) — a app nunca vê nem guarda a password.
+//
+// Sincronização entre dispositivos (ex.: dois telemóveis na mesma conta):
+// lê o Google Sheet → junta com os dados deste dispositivo (mergeData) → grava o resultado nos dois lados.
+// Corre ao abrir a app, ao voltar a ela, alguns segundos depois de cada alteração e a cada N minutos.
 import { CONFIG } from '../config.js';
-import { getState, updateMeta, replaceData, subscribe } from './store.js';
+import { getState, updateMeta, onLocalChange, snapshotData, applyData, mergeData, canon, normIncome, normExpense } from './store.js';
 import { loadScript } from './ui.js';
 
 const GIS = 'https://accounts.google.com/gsi/client';
@@ -13,19 +17,21 @@ const SCOPES = [
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const TOKEN_KEY = 'lifeinvest.gtoken';
+const TABS = ['Renda', 'Gastos', 'Poupanca', 'Apagados', 'Info'];
 
 let token = null;
 try { token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { token = null; }
 
 const listeners = new Set();
 export const onStatus = f => listeners.add(f);
-function emit(status) { listeners.forEach(f => f(status)); }
+function emit(status) { listeners.forEach(f => { try { f(status); } catch (e) { console.error(e); } }); }
 
 export const clientId = () => (getState().settings.googleClientId || CONFIG.GOOGLE_CLIENT_ID || '').trim();
 export const isConfigured = () => !!clientId();
 export const isConnected = () => !!(token && token.exp > Date.now() + 60_000);
 
-export async function connect() {
+/** Liga a conta Google. chooseAccount: mostra a lista de contas (para mudar de conta). */
+export async function connect({ chooseAccount = false } = {}) {
   if (!isConfigured()) throw new Error('Falta o Google Client ID (Definições → Conta Google).');
   await loadScript(GIS);
   const email = getState().meta.googleEmail;
@@ -41,12 +47,20 @@ export async function connect() {
       },
       error_callback: e => reject(new Error(e.message || e.type || 'login cancelado')),
     });
-    tc.requestAccessToken({ prompt: email ? '' : 'consent', login_hint: email || undefined });
+    tc.requestAccessToken(chooseAccount
+      ? { prompt: 'select_account' }
+      : { prompt: email ? '' : 'consent', login_hint: email || undefined });
   });
   try {
     const info = await api('https://www.googleapis.com/oauth2/v3/userinfo');
-    updateMeta(m => { m.googleEmail = info.email || ''; });
+    const newEmail = info.email || '';
+    updateMeta(m => {
+      // Outra conta: procurar a folha e as pastas nessa conta.
+      if (m.googleEmail && newEmail && m.googleEmail !== newEmail) { m.sheetId = ''; m.folderId = ''; m.receiptsFolderId = ''; }
+      m.googleEmail = newEmail;
+    });
   } catch { /* opcional */ }
+  tabsChecked = '';
   emit('connected');
 }
 
@@ -58,7 +72,7 @@ export function disconnect() {
 }
 
 async function api(url, opts = {}) {
-  if (!isConnected()) throw new Error('Sessão Google expirada — clique em "Ligar Google".');
+  if (!isConnected()) throw new Error('Sessão Google expirada — toque em "Ligar Google".');
   const headers = { Authorization: 'Bearer ' + token.access, ...(opts.headers || {}) };
   if (typeof opts.body === 'string') headers['Content-Type'] = 'application/json';
   const r = await fetch(url, { ...opts, headers });
@@ -94,18 +108,15 @@ async function ensureFolder() {
 async function ensureSheet() {
   const m = getState().meta;
   if (m.sheetId) {
-    try { const f = await api(`${DRIVE}/${m.sheetId}?fields=id,trashed`); if (!f.trashed) return m.sheetId; } catch { /* recria */ }
+    try { const f = await api(`${DRIVE}/${m.sheetId}?fields=id,trashed`); if (!f.trashed) return m.sheetId; } catch { /* procura de novo */ }
   }
-  const folder = await ensureFolder();
-  const found = await api(`${DRIVE}?q=${q(`name='${CONFIG.SHEET_NAME}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`)}&fields=files(id)`);
+  const found = await api(`${DRIVE}?q=${q(`name='${CONFIG.SHEET_NAME}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`)}&orderBy=createdTime&fields=files(id)`);
   let id = found.files?.[0]?.id;
   if (!id) {
+    const folder = await ensureFolder();
     const sheet = await api(SHEETS, {
       method: 'POST',
-      body: JSON.stringify({
-        properties: { title: CONFIG.SHEET_NAME, locale: 'pt_PT' },
-        sheets: ['Renda', 'Gastos', 'Poupanca', 'Info'].map(title => ({ properties: { title } })),
-      }),
+      body: JSON.stringify({ properties: { title: CONFIG.SHEET_NAME, locale: 'pt_PT' }, sheets: TABS.map(title => ({ properties: { title } })) }),
     });
     id = sheet.spreadsheetId;
     await api(`${DRIVE}/${id}?addParents=${folder}&removeParents=root&fields=id`, { method: 'PATCH', body: '{}' }).catch(() => {});
@@ -114,58 +125,135 @@ async function ensureSheet() {
   return id;
 }
 
+// Folhas criadas por versões anteriores não têm a aba "Apagados": acrescenta as que faltarem.
+let tabsChecked = '';
+async function ensureTabs(id) {
+  if (tabsChecked === id) return;
+  const meta = await api(`${SHEETS}/${id}?fields=sheets.properties.title`);
+  const have = new Set((meta.sheets || []).map(s => s.properties.title));
+  const missing = TABS.filter(t => !have.has(t));
+  if (missing.length) {
+    await api(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: missing.map(title => ({ addSheet: { properties: { title } } })) }) });
+  }
+  tabsChecked = id;
+}
+
 export function sheetUrl() {
   const id = getState().meta.sheetId;
   return id ? `https://docs.google.com/spreadsheets/d/${id}/edit` : '';
 }
 
-async function push(id) {
-  const s = getState();
-  const data = [
-    { range: 'Renda!A1', values: [['id', 'mes', 'data', 'descricao', 'valor'], ...s.incomes.map(i => [i.id, i.month, i.date || '', i.desc || '', i.amount])] },
-    { range: 'Gastos!A1', values: [['id', 'data', 'categoria', 'descricao', 'comerciante', 'valor', 'origem', 'itens', 'anexo'],
-      ...s.expenses.map(e => [e.id, e.date, e.category, e.desc || '', e.merchant || '', e.amount, e.source || '', JSON.stringify(e.items || []).slice(0, 40000), e.link || ''])] },
-    { range: 'Poupanca!A1', values: [['mes', 'valor'], ...Object.entries(s.savings).sort()] },
-    { range: 'Info!A1', values: [['chave', 'valor'], ['updatedAt', String(s.meta.updatedAt)], ['appVersion', CONFIG.APP_VERSION], ['ultimaSincronizacao', new Date().toISOString()]] },
-  ];
-  await api(`${SHEETS}/${id}/values:batchClear`, { method: 'POST', body: JSON.stringify({ ranges: ['Renda', 'Gastos', 'Poupanca', 'Info'] }) });
-  await api(`${SHEETS}/${id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+// ---------- leitura / escrita do Google Sheet ----------
+/** Linhas de uma aba como objetos {cabeçalho: valor} (funciona com folhas antigas, sem as colunas novas). */
+function table(vr) {
+  const rows = vr?.values || [];
+  const head = (rows[0] || []).map(h => String(h).trim());
+  return rows.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+const parseItems = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+
+async function readRemote(id) {
+  const r = await api(`${SHEETS}/${id}/values:batchGet?${['Renda', 'Gastos', 'Poupanca', 'Apagados'].map(t => 'ranges=' + t).join('&')}&valueRenderOption=UNFORMATTED_VALUE`);
+  const [renda, gastos, poup, apag] = r.valueRanges.map(table);
+  const savings = {}, savingsTs = {};
+  poup.filter(x => x.mes).forEach(x => { savings[String(x.mes)] = Number(String(x.valor).replace(',', '.')) || 0; savingsTs[String(x.mes)] = Number(x.atualizado) || 0; });
+  return {
+    incomes: renda.filter(x => x.id).map(x => normIncome({ id: x.id, month: x.mes, date: x.data, desc: x.descricao, amount: x.valor, updatedAt: x.atualizado })),
+    expenses: gastos.filter(x => x.id).map(x => normExpense({
+      id: x.id, date: x.data, category: x.categoria, desc: x.descricao, merchant: x.comerciante, amount: x.valor,
+      source: x.origem, items: parseItems(x.itens), link: x.anexo, updatedAt: x.atualizado,
+    })),
+    savings, savingsTs,
+    deleted: Object.fromEntries(apag.filter(x => x.id).map(x => [String(x.id), Number(x.quando) || 1])),
+  };
 }
 
-async function pull(id) {
-  const r = await api(`${SHEETS}/${id}/values:batchGet?ranges=Renda&ranges=Gastos&ranges=Poupanca&ranges=Info&valueRenderOption=UNFORMATTED_VALUE`);
-  const [renda, gastos, poup, info] = r.valueRanges.map(v => (v.values || []).slice(1));
-  const num = v => Number(String(v).replace(',', '.')) || 0;
-  const json = v => { try { return JSON.parse(v || '[]'); } catch { return []; } };
-  replaceData({
-    incomes: renda.filter(x => x[0]).map(x => ({ id: String(x[0]), month: String(x[1]), date: String(x[2] || ''), desc: String(x[3] || ''), amount: num(x[4]) })),
-    expenses: gastos.filter(x => x[0]).map(x => ({ id: String(x[0]), date: String(x[1]), category: String(x[2] || 'outros'), desc: String(x[3] || ''), merchant: String(x[4] || ''), amount: num(x[5]), source: String(x[6] || ''), items: json(x[7]), link: String(x[8] || '') })),
-    savings: Object.fromEntries(poup.filter(x => x[0]).map(x => [String(x[0]), num(x[1])])),
-    updatedAt: Number((info.find(x => x[0] === 'updatedAt') || [])[1]) || Date.now(),
+function itemsCell(items) {
+  const a = [...(items || [])];
+  let s = JSON.stringify(a);
+  while (s.length > 40000 && a.length) { a.pop(); s = JSON.stringify(a); } // limite de uma célula do Sheets
+  return s;
+}
+
+async function writeRemote(id, d) {
+  const tabs = [
+    ['Renda', [['id', 'mes', 'data', 'descricao', 'valor', 'atualizado'],
+      ...d.incomes.map(i => [i.id, i.month, i.date, i.desc, i.amount, i.updatedAt])]],
+    ['Gastos', [['id', 'data', 'categoria', 'descricao', 'comerciante', 'valor', 'origem', 'itens', 'anexo', 'atualizado'],
+      ...d.expenses.map(e => [e.id, e.date, e.category, e.desc, e.merchant, e.amount, e.source, itemsCell(e.items), e.link, e.updatedAt])]],
+    ['Poupanca', [['mes', 'valor', 'atualizado'], ...Object.keys(d.savings).sort().map(k => [k, d.savings[k], d.savingsTs[k] || 0])]],
+    ['Apagados', [['id', 'quando'], ...Object.entries(d.deleted)]],
+    ['Info', [['chave', 'valor'], ['appVersion', CONFIG.APP_VERSION], ['ultimaSincronizacao', new Date().toISOString()]]],
+  ];
+  // Escreve primeiro e só depois limpa as linhas que sobram: a folha nunca fica vazia a meio.
+  await api(`${SHEETS}/${id}/values:batchUpdate`, {
+    method: 'POST',
+    body: JSON.stringify({ valueInputOption: 'RAW', data: tabs.map(([t, rows]) => ({ range: `${t}!A1`, values: rows })) }),
+  });
+  await api(`${SHEETS}/${id}/values:batchClear`, {
+    method: 'POST',
+    body: JSON.stringify({ ranges: tabs.map(([t, rows]) => `${t}!A${rows.length + 1}:Z`) }),
   });
 }
 
 let syncing = null;
-/** Sincroniza: o lado com alterações mais recentes ganha. Devolve 'pulled' | 'pushed' | 'same'. */
+/**
+ * Sincroniza este dispositivo com o Google Sheet, juntando os dados dos dois lados.
+ * Devolve 'pulled' (chegaram dados novos), 'pushed' (enviados), 'both' ou 'same'.
+ */
 export function sync() {
   if (syncing) return syncing;
   syncing = (async () => {
     emit('syncing');
     try {
       const id = await ensureSheet();
-      const info = await api(`${SHEETS}/${id}/values/Info?valueRenderOption=UNFORMATTED_VALUE`);
-      const remote = Number(((info.values || []).find(x => x[0] === 'updatedAt') || [])[1]) || 0;
-      const local = getState().meta.updatedAt || 0;
-      let result = 'same';
-      if (remote > local) { await pull(id); result = 'pulled'; }
-      else if (local > remote) { await push(id); result = 'pushed'; }
-      updateMeta(m => { m.lastSync = Date.now(); });
+      await ensureTabs(id);
+      const startedAt = getState().meta.updatedAt;
+      const remote = await readRemote(id);
+      const merged = mergeData(snapshotData(), remote);
+      const pushed = canon(merged) !== canon(remote);
+      if (pushed) await writeRemote(id, merged);
+      // Junta outra vez com o estado atual: não perde o que for registado durante a sincronização.
+      const now = snapshotData();
+      const finalLocal = mergeData(now, merged);
+      const pulled = canon(finalLocal) !== canon(now);
+      if (pulled) applyData(finalLocal);
+      const changedMeanwhile = getState().meta.updatedAt !== startedAt;
+      updateMeta(m => { m.lastSync = Date.now(); if (!changedMeanwhile) m.dirty = false; });
+      if (changedMeanwhile) scheduleSoon();
       emit('synced');
-      return result;
+      return pulled && pushed ? 'both' : pulled ? 'pulled' : pushed ? 'pushed' : 'same';
     } catch (e) { emit('error'); throw e; }
     finally { syncing = null; }
   })();
   return syncing;
+}
+
+// ---------- sincronização automática ----------
+let soonTimer = null, everyTimer = null;
+function scheduleSoon(ms = 3000) {
+  clearTimeout(soonTimer);
+  soonTimer = setTimeout(() => autoSync('alteração'), ms);
+}
+function autoSync(reason) {
+  if (!isConnected()) { if (getState().meta.dirty) emit('pending'); return Promise.resolve(null); }
+  return sync().then(r => { if (r === 'pulled' || r === 'both') emit('pulled'); return r; })
+    .catch(e => { console.warn('sync', reason, e); return null; });
+}
+/** Reprograma o intervalo (Definições → "Sincronizar a cada"). */
+export function rescheduleAutoSync() {
+  clearInterval(everyTimer);
+  const min = Math.max(1, Number(getState().settings.syncMinutes) || 2);
+  everyTimer = setInterval(() => { if (!document.hidden) autoSync('intervalo'); }, min * 60_000);
+}
+export function startAutoSync() {
+  onLocalChange(() => { if (isConnected()) scheduleSoon(); else emit('pending'); });
+  rescheduleAutoSync();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - (getState().meta.lastSync || 0) > 15_000) autoSync('voltar à app');
+  });
+  window.addEventListener('online', () => autoSync('ligação de volta'));
+  autoSync('abrir a app');
 }
 
 /** Procura no Drive o ficheiro de versão e indica se há uma versão mais recente. */
@@ -201,13 +289,3 @@ export async function uploadReceipt(file, date) {
   const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', { method: 'POST', body: form });
   return r.webViewLink || '';
 }
-
-// Envia alterações automaticamente (5 s depois da última alteração) quando ligado.
-let timer = null, lastSeen = getState().meta.updatedAt;
-subscribe(s => {
-  if (s.meta.updatedAt === lastSeen) return;
-  lastSeen = s.meta.updatedAt;
-  if (!isConnected()) return;
-  clearTimeout(timer);
-  timer = setTimeout(() => sync().catch(e => console.warn('sync', e)), 5000);
-});

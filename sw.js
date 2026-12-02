@@ -1,10 +1,10 @@
 // Service worker: funciona offline, recebe partilhas (fotos/PDF/texto) de outras apps no Android.
-const CACHE = 'lifeinvest-v0.3.1';
+const CACHE = 'lifeinvest-v0.4.0';
 const SHARE = 'lifeinvest-share';
 const SHELL = [
   './', './index.html', './config.js', './manifest.webmanifest', './css/styles.css', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './js/app.js', './js/store.js', './js/ui.js', './js/categories.js', './js/parser.js', './js/charts.js',
-  './js/ocr.js', './js/google.js', './js/updates.js', './js/invest.js', './js/demo.js',
+  './js/ocr.js', './js/google.js', './js/updates.js', './js/invest.js',
   './js/views/inicio.js', './js/views/renda.js', './js/views/poupanca.js', './js/views/gastos.js',
   './js/views/economia.js', './js/views/projecoes.js', './js/views/investimentos.js', './js/views/definicoes.js',
 ];
@@ -29,8 +29,11 @@ self.addEventListener('fetch', e => {
   }
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Rede primeiro (para receber atualizações), cache se estiver offline.
+  // cache: 'no-cache' confirma sempre com o servidor: depois de uma atualização nunca se misturam
+  // ficheiros novos com cópias antigas da cache do browser (o que deixaria a app em branco).
+  const req = e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fetch(req)
       .then(r => {
         // Só guarda respostas normais (não guarda erros nem redirecionamentos).
         if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }

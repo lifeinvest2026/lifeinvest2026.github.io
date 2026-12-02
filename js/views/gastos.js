@@ -1,4 +1,4 @@
-import { update, updateSettings, uid, today, expensesIn, sum, monthLabel } from '../store.js';
+import { addExpenses, removeExpense, updateSettings, uid, today, expensesIn, sum, monthLabel } from '../store.js';
 import { catById, categoryOptions, norm } from '../categories.js';
 import { parseDocument, parseNote } from '../parser.js';
 import { extractText } from '../ocr.js';
@@ -110,7 +110,7 @@ function wire(el, ctx) {
   el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; ctx.refresh(); });
   el.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filterCat = b.dataset.filter; ctx.refresh(); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (confirm('Apagar este gasto?')) update(s => { s.expenses = s.expenses.filter(e => e.id !== b.dataset.del); });
+    if (confirm('Apagar este gasto?')) removeExpense(b.dataset.del);
   });
 
   // Foto / ficheiro
@@ -144,7 +144,7 @@ function wire(el, ctx) {
     e.preventDefault();
     const amount = readNum(man.amount);
     if (!(amount > 0)) { toast('Indique um valor válido', 'error'); return; }
-    update(s => s.expenses.push({ id: uid(), date: man.date.value || today(), amount, category: man.category.value, desc: man.desc.value.trim() || catById(man.category.value).name, merchant: '', items: [], source: 'manual' }));
+    addExpenses([{ id: uid(), date: man.date.value || today(), amount, category: man.category.value, desc: man.desc.value.trim() || catById(man.category.value).name, merchant: '', items: [], source: 'manual' }]);
     toast('Gasto adicionado ✔', 'ok');
   };
 
@@ -182,7 +182,7 @@ async function saveAll(btn) {
   }
   const n = toSave.length;
   pending = [];
-  update(s => s.expenses.push(...toSave));
+  addExpenses(toSave);
   toast(`${n} gasto(s) guardado(s) ✔`, 'ok');
 }
 

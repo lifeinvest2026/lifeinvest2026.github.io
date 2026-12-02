@@ -1,4 +1,4 @@
-import { update, uid, today, incomesIn, totalIncome, addMonths, monthLabel } from '../store.js';
+import { addIncomes, removeIncome, uid, today, incomesIn, totalIncome, addMonths, monthLabel } from '../store.js';
 import { pageHead, money, esc, toast, readNum, emptyState } from '../ui.js';
 
 const SUGGESTIONS = ['Salário da empresa', 'Prestação de serviço', 'Freelance', 'Subsídio', 'Rendas recebidas', 'Venda', 'Outros'];
@@ -47,14 +47,14 @@ export function render(el, ctx) {
     const amount = readNum(form.amount);
     if (!(amount > 0)) { toast('Indique um valor válido', 'error'); return; }
     const date = form.date.value || today();
-    update(s => s.incomes.push({ id: uid(), month: m, date, desc: form.desc.value.trim(), amount }));
+    addIncomes([{ id: uid(), month: m, date, desc: form.desc.value.trim(), amount }]);
     toast('Entrada adicionada ✔', 'ok');
   };
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (confirm('Apagar esta entrada?')) update(s => { s.incomes = s.incomes.filter(i => i.id !== b.dataset.del); });
+    if (confirm('Apagar esta entrada?')) removeIncome(b.dataset.del);
   });
   el.querySelector('#copyPrev')?.addEventListener('click', () => {
-    update(s => prev.forEach(p => s.incomes.push({ ...p, id: uid(), month: m, date: m + (p.date || '').slice(7) })));
+    addIncomes(prev.map(p => ({ ...p, id: uid(), month: m, date: m + (p.date || '').slice(7) })));
     toast(`${prev.length} entrada(s) copiada(s)`, 'ok');
   });
 }

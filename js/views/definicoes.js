@@ -1,32 +1,44 @@
 import { CONFIG } from '../../config.js';
-import { getState, updateSettings, replaceData, resetAll } from '../store.js';
+import { getState, updateSettings, importData, resetAll } from '../store.js';
 import { pageHead, esc, toast } from '../ui.js';
-import { isConfigured, isConnected, connect, disconnect, sync, sheetUrl, clientId } from '../google.js';
+import { isConfigured, isConnected, connect, disconnect, sync, sheetUrl, clientId, rescheduleAutoSync } from '../google.js';
 import { runDailyCheck } from '../updates.js';
+
+const SYNC_RESULT = { pulled: 'Dados novos recebidos do Google', pushed: 'Alterações enviadas para o Google', both: 'Dados enviados e recebidos', same: 'Já estava tudo sincronizado' };
 
 export function render(el, ctx) {
   const s = getState().settings, meta = getState().meta;
   const origin = location.origin;
+  const syncMin = Number(s.syncMinutes) || 2;
 
   el.innerHTML = `
-  ${pageHead('definicoes', 'Conta Google, moeda, chaves de dados e cópias de segurança.')}
+  ${pageHead('definicoes', 'Conta Google, sincronização, moeda e cópias de segurança.')}
 
   <section class="card">
     <div class="card-head"><h2>☁️ Conta Google (Sheets + Drive)</h2>
       <span class="badge">${isConnected() ? '✅ Ligado' : isConfigured() ? '⭕ Desligado' : '⚙️ Por configurar'}</span></div>
     ${meta.googleEmail ? `<p>Conta: <b>${esc(meta.googleEmail)}</b></p>` : ''}
-    <p class="hint">O login é feito na página oficial da Google — a app nunca pede nem guarda a password. Dados → folha <b>${esc(CONFIG.SHEET_NAME)}</b>; recibos e ficheiro de versão → pasta <b>${esc(CONFIG.DRIVE_FOLDER)}</b> no Drive.</p>
-    <label class="field" style="margin-top:12px"><span>Google OAuth Client ID</span>
-      <input type="text" id="cid" value="${esc(s.googleClientId || CONFIG.GOOGLE_CLIENT_ID)}" placeholder="xxxxxxxx.apps.googleusercontent.com"></label>
-    <p class="hint">Origem autorizada a registar na Google Cloud Console: <code>${esc(origin)}</code></p>
+    <p class="hint">O login é feito na página oficial da Google — a app nunca pede nem guarda a password. Todos os dispositivos ligados à <b>mesma conta</b> partilham os mesmos dados: a app junta o que cada um regista.</p>
     <div class="row" style="margin-top:12px">
       ${isConnected()
-        ? `<button class="btn primary" id="syncNow">🔄 Sincronizar agora</button><button class="btn" id="disc">Desligar</button>`
+        ? `<button class="btn primary" id="syncNow">🔄 Sincronizar agora</button>`
         : `<button class="btn primary" id="conn" ${clientId() ? '' : 'disabled'}>🔐 Ligar Google</button>`}
-      <button class="btn" id="daily">🗓️ Verificação diária agora</button>
+      <button class="btn" id="switchAcc" ${clientId() ? '' : 'disabled'}>👤 Mudar de conta</button>
+      ${isConnected() ? '<button class="btn" id="disc">Desligar</button>' : ''}
       ${sheetUrl() ? `<a class="btn" href="${esc(sheetUrl())}" target="_blank" rel="noopener">📗 Abrir Google Sheet</a>` : ''}
     </div>
-    <p class="hint" style="margin-top:8px">Última sincronização: ${meta.lastSync ? new Date(meta.lastSync).toLocaleString('pt-PT') : 'nunca'} · Última verificação diária: ${esc(meta.lastDailyCheck || 'nunca')}</p>
+    <div class="grid g2" style="margin-top:14px;align-items:end">
+      <label class="field"><span>🔁 Sincronizar automaticamente a cada</span>
+        <select id="syncMin">${[1, 2, 5, 10, 15].map(v => `<option value="${v}" ${v === syncMin ? 'selected' : ''}>${v} minuto${v > 1 ? 's' : ''}</option>`).join('')}</select></label>
+      <p class="hint" style="margin:0">Também sincroniza ao abrir a app, ao voltar a ela e 3 segundos depois de cada alteração.${meta.dirty ? ' <b>⚠️ Há alterações por enviar.</b>' : ''}</p>
+    </div>
+    <p class="hint" style="margin-top:10px">Última sincronização: ${meta.lastSync ? new Date(meta.lastSync).toLocaleString('pt-PT') : 'nunca'} · Última verificação diária: ${esc(meta.lastDailyCheck || 'nunca')}</p>
+    <details style="margin-top:10px"><summary class="hint">Avançado</summary>
+      <label class="field" style="margin-top:10px"><span>Google OAuth Client ID</span>
+        <input type="text" id="cid" value="${esc(s.googleClientId || CONFIG.GOOGLE_CLIENT_ID)}" placeholder="xxxxxxxx.apps.googleusercontent.com"></label>
+      <p class="hint">Origem a autorizar na Google Cloud Console: <code>${esc(origin)}</code></p>
+      <button class="btn sm" id="daily" style="margin-top:8px">🗓️ Verificação diária agora</button>
+    </details>
   </section>
 
   <div class="grid g2">
@@ -49,11 +61,10 @@ export function render(el, ctx) {
     <div class="row">
       <button class="btn" id="exp">⬇️ Exportar (JSON)</button>
       <label class="btn">⬆️ Importar<input type="file" id="imp" accept="application/json,.json" hidden></label>
-      <button class="btn" id="demo">🧪 Carregar dados de exemplo</button>
       <span class="spacer"></span>
-      <button class="btn danger" id="wipe">🗑️ Apagar todos os dados</button>
+      <button class="btn danger" id="wipe">🗑️ Limpar este dispositivo</button>
     </div>
-    <p class="hint" style="margin-top:10px">Aprendizagem de categorias: ${Object.keys(s.learned || {}).length} comerciante(s) memorizado(s). Versão da app: ${CONFIG.APP_VERSION}.</p>
+    <p class="hint" style="margin-top:10px">Aprendizagem de categorias: ${Object.keys(s.learned || {}).length} comerciante(s) memorizado(s). Versão da app: <b>${CONFIG.APP_VERSION}</b>.</p>
   </section>`;
 
   const $ = id => el.querySelector('#' + id);
@@ -65,12 +76,20 @@ export function render(el, ctx) {
     ctx.refresh();
   };
   $('ak').onchange = e => updateSettings(st => { st.alphaKey = e.target.value.trim(); });
-  $('conn')?.addEventListener('click', async () => {
-    try { await connect(); const r = await sync(); toast(r === 'pulled' ? 'Dados carregados do Google ✔' : 'Google ligado e sincronizado ✔', 'ok'); ctx.refresh(); }
-    catch (e) { toast(e.message, 'error'); }
-  });
+  $('syncMin').onchange = e => { updateSettings(st => { st.syncMinutes = Number(e.target.value); }); rescheduleAutoSync(); toast(`Sincronização automática a cada ${e.target.value} min`, 'ok'); };
+
+  const connectAndSync = async chooseAccount => {
+    try {
+      await connect({ chooseAccount });
+      const r = await sync();
+      toast(`Google ligado: ${SYNC_RESULT[r]} ✔`, 'ok');
+      ctx.refresh();
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  $('conn')?.addEventListener('click', () => connectAndSync(false));
+  $('switchAcc').onclick = () => connectAndSync(true);
   $('syncNow')?.addEventListener('click', async () => {
-    try { const r = await sync(); toast({ pulled: 'Dados recebidos do Sheets', pushed: 'Dados enviados para o Sheets', same: 'Já estava sincronizado' }[r] + ' ✔', 'ok'); ctx.refresh(); }
+    try { const r = await sync(); toast(SYNC_RESULT[r] + ' ✔', 'ok'); ctx.refresh(); }
     catch (e) { toast(e.message, 'error'); }
   });
   $('disc')?.addEventListener('click', () => { disconnect(); ctx.refresh(); });
@@ -88,17 +107,15 @@ export function render(el, ctx) {
     try {
       const d = JSON.parse(await f.text());
       if (!Array.isArray(d.expenses) || !Array.isArray(d.incomes)) throw new Error('ficheiro inválido');
-      if (confirm(`Importar ${d.incomes.length} entradas e ${d.expenses.length} gastos? Os dados atuais serão substituídos.`)) {
-        replaceData({ incomes: d.incomes, expenses: d.expenses, savings: d.savings || {}, updatedAt: Date.now() });
+      if (confirm(`Importar ${d.incomes.length} entradas e ${d.expenses.length} gastos? Serão juntados aos dados atuais (nada é apagado).`)) {
+        importData(d);
         toast('Dados importados ✔', 'ok');
       }
     } catch (err) { toast('Erro: ' + err.message, 'error'); }
   };
-  $('demo').onclick = async () => {
-    if (!confirm('Substituir os dados atuais por 8 meses de dados de exemplo?')) return;
-    const { demoData } = await import('../demo.js');
-    replaceData({ ...demoData(), updatedAt: Date.now() });
-    toast('Dados de exemplo carregados', 'ok');
+  $('wipe').onclick = () => {
+    if (confirm('Limpar os dados DESTE dispositivo? O Google Sheet não é alterado: os dados voltam a ser carregados na próxima sincronização.')) {
+      resetAll(); toast('Dispositivo limpo', 'ok');
+    }
   };
-  $('wipe').onclick = () => { if (confirm('Apagar TODOS os dados deste dispositivo? O Google Sheet não é apagado e volta a ser carregado na próxima sincronização.')) { resetAll(); toast('Dados locais apagados', 'ok'); } };
 }
