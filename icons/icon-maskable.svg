@@ -1,13 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>LifeInvest</title>
+  <defs>
+    <linearGradient id="trend" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#00a39a"/>
+      <stop offset="1" stop-color="#82f050"/>
+    </linearGradient>
+  </defs>
   <rect width="512" height="512" fill="#07121e"/>
   <g transform="translate(66 66) scale(.742)">
+    <!-- casa -->
     <path d="M96 246 V420 H284 V246" fill="#0c1a29"/>
     <path d="M96 246 V420 H284 V246" fill="none" stroke="#eef3f7" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="M62 268 L190 150 L318 268" fill="none" stroke="#eef3f7" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- porta dourada com cifrão -->
     <rect x="148" y="294" width="84" height="126" rx="12" fill="#ffc72c"/>
     <text x="190" y="388" font-family="Arial, Helvetica, sans-serif" font-size="88" font-weight="800" fill="#020912" text-anchor="middle">$</text>
-    <path d="M290 430 H330 V378 H372 V326 H414 V176" fill="none" stroke="#00a39a" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="M374 214 L414 168 L454 214" fill="none" stroke="#00a39a" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- gráfico a subir com seta -->
+    <path d="M278 432 L326 360 L364 392 L430 250" fill="none" stroke="#020912" stroke-width="44" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M278 432 L326 360 L364 392 L430 250" fill="none" stroke="url(#trend)" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+    <polygon points="456.1,193.8 466.3,266.9 393.7,233.1" fill="#82f050" stroke="#82f050" stroke-width="8" stroke-linejoin="round"/>
   </g>
 </svg>

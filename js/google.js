@@ -5,7 +5,7 @@
 // lê o Google Sheet → junta com os dados deste dispositivo (mergeData) → grava o resultado nos dois lados.
 // Corre ao abrir a app, ao voltar a ela, alguns segundos depois de cada alteração e a cada N minutos.
 import { CONFIG } from '../config.js';
-import { getState, updateMeta, onLocalChange, snapshotData, applyData, mergeData, canon, normIncome, normExpense } from './store.js';
+import { getState, updateMeta, onLocalChange, snapshotData, applyData, mergeData, canon, normIncome, normExpense, isDemo } from './store.js';
 import { loadScript } from './ui.js';
 
 const GIS = 'https://accounts.google.com/gsi/client';
@@ -202,6 +202,7 @@ let syncing = null;
  * Devolve 'pulled' (chegaram dados novos), 'pushed' (enviados), 'both' ou 'same'.
  */
 export function sync() {
+  if (isDemo()) return Promise.resolve('same'); // Modo Demo: nunca toca no Google
   if (syncing) return syncing;
   syncing = (async () => {
     emit('syncing');
@@ -236,6 +237,7 @@ function scheduleSoon(ms = 3000) {
   soonTimer = setTimeout(() => autoSync('alteração'), ms);
 }
 function autoSync(reason) {
+  if (isDemo()) return Promise.resolve(null);
   if (!isConnected()) { if (getState().meta.dirty) emit('pending'); return Promise.resolve(null); }
   return sync().then(r => { if (r === 'pulled' || r === 'both') emit('pulled'); return r; })
     .catch(e => { console.warn('sync', reason, e); return null; });
@@ -247,7 +249,7 @@ export function rescheduleAutoSync() {
   everyTimer = setInterval(() => { if (!document.hidden) autoSync('intervalo'); }, min * 60_000);
 }
 export function startAutoSync() {
-  onLocalChange(() => { if (isConnected()) scheduleSoon(); else emit('pending'); });
+  onLocalChange(() => { if (isDemo()) return; if (isConnected()) scheduleSoon(); else emit('pending'); });
   rescheduleAutoSync();
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - (getState().meta.lastSync || 0) > 15_000) autoSync('voltar à app');
@@ -277,6 +279,7 @@ export function compareVersions(a = '0', b = '0') {
 
 /** Guarda a foto/PDF do recibo no Drive (pasta Life Investment/Recibos). Devolve o link. */
 export async function uploadReceipt(file, date) {
+  if (isDemo()) return '';
   const m = getState().meta;
   let folder = m.receiptsFolderId;
   if (!folder) {

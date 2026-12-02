@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { getState, subscribe, thisMonth, addMonths, monthLabel } from './store.js';
+import { getState, subscribe, thisMonth, addMonths, monthLabel, isDemo, exitDemo } from './store.js';
 import { SECTIONS, $, toast } from './ui.js';
 import { destroyCharts } from './charts.js';
 import { isConnected, isConfigured, onStatus, connect, sync, startAutoSync } from './google.js';
@@ -45,7 +45,23 @@ async function render() {
   $('#monthInput').value = ctx.month;
   window.scrollTo(0, same ? y : 0);
   lastRoute = id;
+  demoBar();
+  syncPill();
 }
+
+// Faixa do Modo Demo (por cima do conteúdo, em todas as páginas).
+function demoBar() {
+  let bar = $('#demoBar');
+  if (!isDemo()) { bar?.remove(); document.body.classList.remove('demo'); return; }
+  document.body.classList.add('demo');
+  if (bar) return;
+  bar = document.createElement('div');
+  bar.id = 'demoBar';
+  bar.innerHTML = '<span>🎭 <b>Modo Demo</b> — dados fictícios. Nada é guardado nem enviado.</span><button class="btn sm" type="button">Sair do Modo Demo</button>';
+  bar.querySelector('button').onclick = leaveDemo;
+  $('#banner').before(bar);
+}
+export function leaveDemo() { exitDemo(); toast('Saiu do Modo Demo: os seus dados estão de volta', 'ok'); }
 
 // Indicador de sincronização no topo (no telemóvel mostra só o ícone). Tocar: liga o Google ou sincroniza já.
 let lastStatus = '';
@@ -54,7 +70,8 @@ function syncPill(status) {
   const el = $('#syncStatus');
   const m = getState().meta;
   let ico, txt;
-  if (!isConfigured()) { ico = '☁️'; txt = 'Google por configurar'; }
+  if (isDemo()) { ico = '🎭'; txt = 'Modo Demo — nada é guardado'; }
+  else if (!isConfigured()) { ico = '☁️'; txt = 'Google por configurar'; }
   else if (lastStatus === 'syncing') { ico = '🔄'; txt = 'A sincronizar…'; }
   else if (lastStatus === 'error' && isConnected()) { ico = '⚠️'; txt = 'Erro de sincronização — tocar para tentar'; }
   else if (!isConnected()) { ico = m.dirty ? '⚠️' : '⭕'; txt = m.dirty ? 'Alterações por enviar — tocar para ligar' : 'Google desligado — tocar para ligar'; }
@@ -68,6 +85,7 @@ function syncPill(status) {
 }
 
 async function onPillClick() {
+  if (isDemo()) { if (confirm('Sair do Modo Demo e voltar aos seus dados?')) leaveDemo(); return; }
   if (!isConfigured()) { ctx.go('definicoes'); return; }
   try {
     if (!isConnected()) await connect();
@@ -96,7 +114,7 @@ function init() {
   $('#syncStatus').onclick = onPillClick;
   onStatus(status => {
     syncPill(status);
-    if (status === 'pending' && !isConnected()) {
+    if (status === 'pending' && !isConnected() && !isDemo()) {
       showBanner('⚠️ Há alterações por enviar para o Google (a sessão Google expira ao fim de 1 hora).', 'Ligar e enviar', onPillClick);
     } else if (status === 'synced' || status === 'connected') clearBanner();
   });

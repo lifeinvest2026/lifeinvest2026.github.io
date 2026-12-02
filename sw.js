@@ -1,10 +1,10 @@
 // Service worker: funciona offline, recebe partilhas (fotos/PDF/texto) de outras apps no Android.
-const CACHE = 'lifeinvest-v0.4.0';
+const CACHE = 'lifeinvest-v0.5.0';
 const SHARE = 'lifeinvest-share';
 const SHELL = [
   './', './index.html', './config.js', './manifest.webmanifest', './css/styles.css', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './js/app.js', './js/store.js', './js/ui.js', './js/categories.js', './js/parser.js', './js/charts.js',
-  './js/ocr.js', './js/google.js', './js/updates.js', './js/invest.js',
+  './js/ocr.js', './js/google.js', './js/updates.js', './js/invest.js', './js/demo.js',
   './js/views/inicio.js', './js/views/renda.js', './js/views/poupanca.js', './js/views/gastos.js',
   './js/views/economia.js', './js/views/projecoes.js', './js/views/investimentos.js', './js/views/definicoes.js',
 ];

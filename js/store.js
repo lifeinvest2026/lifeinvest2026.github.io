@@ -52,7 +52,30 @@ let state = load();
 const subs = new Set();
 const localSubs = new Set();
 
+// Modo Demo: dados fictícios só em memória. Nada é gravado no telemóvel nem enviado ao Google;
+// sair do Modo Demo (ou fechar a app) volta aos dados reais, que ficaram intactos.
+let demo = false;
+export const isDemo = () => demo;
+export function enterDemo(data) {
+  if (demo) return;
+  demo = true;
+  const b = blank();
+  state = {
+    ...b, settings: { ...state.settings, currency: 'EUR', locale: 'pt-PT' },
+    incomes: data.incomes.map(normIncome), expenses: data.expenses.map(normExpense),
+    savings: { ...data.savings },
+  };
+  notify('remote');
+}
+export function exitDemo() {
+  if (!demo) return;
+  demo = false;
+  state = load();
+  notify('remote');
+}
+
 function save() {
+  if (demo) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('Falha ao guardar', e); }
 }
 function notify(reason) { subs.forEach(f => { try { f(state, reason); } catch (e) { console.error(e); } }); }

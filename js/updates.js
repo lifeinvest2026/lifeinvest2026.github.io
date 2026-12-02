@@ -1,6 +1,6 @@
 // Verificação diária: sincroniza dados com o Google Sheets e procura nova versão no Google Drive.
 import { CONFIG } from '../config.js';
-import { getState, updateMeta, today } from './store.js';
+import { getState, updateMeta, today, isDemo } from './store.js';
 import { isConnected, isConfigured, connect, sync, checkVersion } from './google.js';
 import { esc, toast } from './ui.js';
 
@@ -12,6 +12,7 @@ export function startDailyCheck() {
 
 export async function runDailyCheck(force) {
   const t = today();
+  if (isDemo()) return null; // Modo Demo: sem verificações online
   if (!force && getState().meta.lastDailyCheck === t) return null;
 
   // Atualização da própria app (service worker) quando está alojada online.

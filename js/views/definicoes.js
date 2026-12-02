@@ -1,8 +1,9 @@
 import { CONFIG } from '../../config.js';
-import { getState, updateSettings, importData, resetAll } from '../store.js';
+import { getState, updateSettings, importData, resetAll, isDemo, enterDemo } from '../store.js';
 import { pageHead, esc, toast } from '../ui.js';
 import { isConfigured, isConnected, connect, disconnect, sync, sheetUrl, clientId, rescheduleAutoSync } from '../google.js';
-import { runDailyCheck } from '../updates.js';
+import { runDailyCheck, clearBanner } from '../updates.js';
+import { leaveDemo } from '../app.js';
 
 const SYNC_RESULT = { pulled: 'Dados novos recebidos do Google', pushed: 'Alterações enviadas para o Google', both: 'Dados enviados e recebidos', same: 'Já estava tudo sincronizado' };
 
@@ -10,6 +11,18 @@ export function render(el, ctx) {
   const s = getState().settings, meta = getState().meta;
   const origin = location.origin;
   const syncMin = Number(s.syncMinutes) || 2;
+
+  if (isDemo()) {
+    el.innerHTML = `${pageHead('definicoes', 'Modo Demo ativo.')}
+    <section class="card">
+      <div class="card-head"><h2>🎭 Modo Demo</h2><span class="badge">Ativo</span></div>
+      <p>Está a ver <b>dados fictícios</b> de uma família portuguesa, para demonstrar a app.</p>
+      <p class="hint">O que registar agora não é guardado nem enviado para o Google. Ao sair do Modo Demo, ou ao fechar a app, os seus dados reais voltam, intactos.</p>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="demoOff">Sair do Modo Demo</button></div>
+    </section>`;
+    el.querySelector('#demoOff').onclick = () => leaveDemo();
+    return;
+  }
 
   el.innerHTML = `
   ${pageHead('definicoes', 'Conta Google, sincronização, moeda e cópias de segurança.')}
@@ -24,6 +37,7 @@ export function render(el, ctx) {
         ? `<button class="btn primary" id="syncNow">🔄 Sincronizar agora</button>`
         : `<button class="btn primary" id="conn" ${clientId() ? '' : 'disabled'}>🔐 Ligar Google</button>`}
       <button class="btn" id="switchAcc" ${clientId() ? '' : 'disabled'}>👤 Mudar de conta</button>
+      <button class="btn" id="demoOn" style="--c:var(--projecoes)">🎭 Modo Demo</button>
       ${isConnected() ? '<button class="btn" id="disc">Desligar</button>' : ''}
       ${sheetUrl() ? `<a class="btn" href="${esc(sheetUrl())}" target="_blank" rel="noopener">📗 Abrir Google Sheet</a>` : ''}
     </div>
@@ -68,6 +82,13 @@ export function render(el, ctx) {
   </section>`;
 
   const $ = id => el.querySelector('#' + id);
+  $('demoOn').onclick = async () => {
+    const { demoData } = await import('../demo.js');
+    clearBanner();
+    enterDemo(demoData());
+    toast('🎭 Modo Demo: dados fictícios de uma família portuguesa', 'ok');
+    ctx.go('inicio');
+  };
   $('cid').onchange = e => updateSettings(st => { st.googleClientId = e.target.value.trim(); });
   $('cur').onchange = e => updateSettings(st => { st.currency = e.target.value; st.locale = e.target.value === 'BRL' ? 'pt-BR' : 'pt-PT'; });
   $('theme').onchange = e => {
