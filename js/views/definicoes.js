@@ -28,11 +28,6 @@ export function render(el, ctx) {
     </div>
     <p class="hint" style="margin-top:8px">Última sincronização: ${meta.lastSync ? new Date(meta.lastSync).toLocaleString('pt-PT') : 'nunca'} · Última verificação diária: ${esc(meta.lastDailyCheck || 'nunca')}</p>
   </section>
-  ${/^(localhost|127\.0\.0\.1)$|\.github\.io$/.test(location.hostname) ? '' : `
-  <section class="card">
-    <div class="card-head"><h2>🔒 Sessão</h2><a class="btn" href="/logout">🚪 Terminar sessão</a></div>
-    <p class="hint">A sessão dura 30 dias em cada dispositivo. Os utilizadores e palavras-passe são geridos no Cloudflare (variável LOGIN_USERS).</p>
-  </section>`}
 
   <div class="grid g2">
     <section class="card">

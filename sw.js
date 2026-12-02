@@ -1,5 +1,5 @@
 // Service worker: funciona offline, recebe partilhas (fotos/PDF/texto) de outras apps no Android.
-const CACHE = 'lifeinvest-v0.3.0';
+const CACHE = 'lifeinvest-v0.3.1';
 const SHARE = 'lifeinvest-share';
 const SHELL = [
   './', './index.html', './config.js', './manifest.webmanifest', './css/styles.css', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(e.request)
       .then(r => {
-        // Só guarda respostas normais: um redirecionamento para o ecrã de login (Cloudflare Access) não vai para a cache.
+        // Só guarda respostas normais (não guarda erros nem redirecionamentos).
         if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
         return r;
       })
