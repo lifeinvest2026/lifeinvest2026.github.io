@@ -5,6 +5,21 @@ import { thisMonth, addMonths, uid } from './store.js';
 const rnd = (a, b) => Math.round((a + Math.random() * (b - a)) * 100) / 100;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
+// Artigos típicos de um supermercado português [nome, preço base]
+const BASKET = {
+  frutas: [['Maçã Gala Kg', 1.99], ['Banana Kg', 1.29], ['Laranja Kg', 1.49], ['Pera Rocha Kg', 1.79], ['Uvas Brancas Kg', 2.99], ['Kiwi Kg', 2.49], ['Morangos 500g', 2.79], ['Tangerina Kg', 1.89]],
+  legumes: [['Batata Kg', 0.99], ['Cebola Kg', 0.89], ['Tomate Chucha Kg', 1.99], ['Alface Iceberg', 0.89], ['Cenoura Kg', 0.79], ['Brócolos Kg', 2.49], ['Couve Portuguesa', 1.29], ['Curgete Kg', 1.69], ['Pimento Vermelho Kg', 2.99], ['Alho Frances', 1.19]],
+  laticinios: [['Iogurte Natural Pack 4', 1.49], ['Queijo Flamengo Fatias', 2.29], ['Manteiga Mimosa 250g', 2.39], ['Natas Culinária 200ml', 0.99], ['Queijo Fresco Pack 3', 2.19], ['Iogurte Grego Pack 4', 2.49]],
+  carne: [['Peito Frango Kg', 5.99], ['Carne Picada Vaca 500g', 4.49], ['Bifes Peru 400g', 4.29], ['Febras Porco Kg', 5.49], ['Fiambre Fatias 200g', 1.99], ['Chouriço Corrente', 2.49], ['Hambúrguer Novilho Pack 4', 3.99], ['Entrecosto Kg', 4.99]],
+  peixe: [['Pescada Filetes 400g', 4.29], ['Bacalhau Graúdo Kg', 12.99], ['Salmão Posta 300g', 5.49], ['Atum Lata Pack 3', 3.29], ['Dourada Kg', 7.49], ['Sardinha Kg', 4.99]],
+  cereais: [['Massa Esparguete 500g', 0.89], ['Cereais Corn Flakes 500g', 2.49], ['Flocos Aveia 500g', 1.19], ['Bolachas Maria', 1.09], ['Tostas Integrais', 1.39], ['Broa De Milho', 1.79]],
+  bebidas: [['Sumo Laranja Compal 1L', 1.49], ['Café Delta Moído 250g', 3.49], ['Cerveja Super Bock Pack 6', 4.99], ['Vinho Tinto Alentejo', 3.99], ['Coca-Cola 1,5L', 1.79], ['Chá Lipton Ice Tea 1,5L', 1.39]],
+  mercearia: [['Açúcar Branco 1Kg', 1.09], ['Feijão Encarnado Lata', 0.89], ['Grão De Bico Lata', 0.85], ['Molho Tomate', 1.29], ['Atum Em Lata', 1.49], ['Chocolate Leite 100g', 1.19], ['Mel 500g', 4.29]],
+  congelados: [['Ervilhas Congeladas 1Kg', 1.99], ['Douradinhos Pack 12', 2.79], ['Pizza Congelada', 2.99], ['Gelado Baunilha 1L', 3.49]],
+  limpeza: [['Detergente Roupa 30 Doses', 7.99], ['Detergente Loiça Fairy', 2.49], ['Lixívia 2L', 1.29], ['Amaciador 60 Doses', 3.99], ['Sacos Lixo 30L', 1.49], ['Multiusos Cif', 2.79], ['Esponjas Pack 3', 1.19], ['Papel Cozinha Pack 4', 2.99]],
+  higiene: [['Papel Higiénico Pack 12', 4.99], ['Champô 400ml', 3.49], ['Gel Banho Dove', 2.99], ['Pasta Dentes Colgate', 2.29], ['Desodorizante', 3.29]],
+};
+
 export function demoData() {
   const incomes = [], expenses = [], savings = {};
   const end = thisMonth();
@@ -39,21 +54,26 @@ export function demoData() {
     exp(15, 'lazer', 'Netflix', 13.99);
     exp(16, 'lazer', 'Ginásio', 34.9);
 
-    // Supermercado: 4 compras por mês, com artigos para o estudo de preços
+    // Supermercado: 4 compras por mês, com artigos variados (o total é a soma dos artigos)
     for (const d of [4, 11, 18, 26]) {
       const loja = pick(['Continente', 'Pingo Doce', 'Lidl', 'Auchan', 'Mercadona']);
-      const leite = Math.round(0.79 * infl * 100) / 100, arroz = Math.round(1.29 * infl * 100) / 100;
-      const pao = Math.round(1.59 * infl * 100) / 100, ovos = Math.round(2.49 * infl * 100) / 100;
-      const azeite = Math.round(7.99 * infl * 100) / 100, fruta = rnd(6, 14), resto = rnd(45, 110);
-      const items = [
-        { desc: 'Leite Meio Gordo 1L', price: Math.round(leite * 6 * 100) / 100 },
-        { desc: 'Arroz Agulha 1Kg', price: arroz },
-        { desc: 'Pão De Forma', price: pao },
-        { desc: 'Ovos Classe M (12)', price: ovos },
-        { desc: 'Fruta E Legumes', price: fruta },
-        { desc: 'Outros Artigos', price: resto },
-      ];
-      if (d === 4) items.push({ desc: 'Azeite Virgem Extra 750ml', price: azeite });
+      const items = [];
+      const add = ([desc, price], qty = 1) => items.push({ desc: qty > 1 ? `${desc} x${qty}` : desc, price: Math.round(price * infl * qty * 100) / 100 });
+      // Sempre: os básicos (também servem para o estudo de preços)
+      add(['Leite Meio Gordo 1L', 0.79], 6);
+      add(['Pão De Forma', 1.59]);
+      add(pick(BASKET.frutas)); add(pick(BASKET.frutas));
+      add(pick(BASKET.legumes)); add(pick(BASKET.legumes)); add(pick(BASKET.legumes));
+      add(pick(BASKET.laticinios)); add(pick(BASKET.laticinios));
+      add(pick(BASKET.carne)); if (Math.random() < 0.6) add(pick(BASKET.carne));
+      if (Math.random() < 0.7) add(pick(BASKET.peixe));
+      add(pick(BASKET.cereais)); if (Math.random() < 0.5) add(pick(BASKET.cereais));
+      add(['Água Luso 1,5L', 0.45], 6);
+      if (Math.random() < 0.7) add(pick(BASKET.bebidas));
+      if (Math.random() < 0.6) add(pick(BASKET.mercearia));
+      if (Math.random() < 0.4) add(pick(BASKET.congelados));
+      if (d === 4 || d === 18) { add(pick(BASKET.limpeza)); add(pick(BASKET.limpeza)); add(pick(BASKET.higiene)); }
+      if (d === 4) { add(['Arroz Agulha 1Kg', 1.29], 2); add(['Azeite Virgem Extra 750ml', 7.99]); add(['Ovos Classe M (12)', 2.49]); }
       exp(d, 'mercearia', loja, items.reduce((s, i) => s + i.price, 0), items);
     }
     exp(9, 'transporte', pick(['Galp', 'Repsol', 'BP', 'Prio']) + ' Combustível', rnd(60, 85));

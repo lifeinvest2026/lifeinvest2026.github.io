@@ -4,6 +4,8 @@ import { parseDocument, parseNote } from '../parser.js';
 import { extractText } from '../ocr.js';
 import { pageHead, money, esc, toast, readNum, emptyState } from '../ui.js';
 import { isConnected, uploadReceipt } from '../google.js';
+import { SUB, classifyItem, checkItems, breakdown } from '../subcategories.js';
+import { makeChart } from '../charts.js';
 
 let mode = 'foto';
 let pending = [];     // gastos reconhecidos à espera de confirmação
@@ -27,7 +29,7 @@ export function render(el, ctx) {
     ${modeBody(m)}
   </section>
   ${pending.length ? reviewHtml() : ''}
-  <section class="card">
+  <section class="card" id="expList">
     <div class="card-head">
       <h2>🧾 Gastos de ${esc(monthLabel(m))}</h2>
       <span class="badge" style="font-size:1rem;padding:6px 12px">Total: <b class="num">${money(sum(all))}</b></span>
@@ -36,8 +38,22 @@ export function render(el, ctx) {
       <button class="chip ${filterCat ? '' : 'on'}" data-filter="">Todos</button>
       ${Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([id, v]) => { const c = catById(id); return `<button class="chip ${filterCat === id ? 'on' : ''}" data-filter="${id}" style="--c:${c.color}">${c.icon} ${esc(c.name)} · <span class="num">${money(v)}</span></button>`; }).join('')}
     </div>` : ''}
+    ${Object.keys(totals).length && !filterCat ? '<p class="hint" style="margin:-4px 0 10px">👆 Toque numa secção para ver o detalhe das suas sub-secções.</p>' : ''}
     ${list.length ? `<div class="list">${list.map(itemHtml).join('')}</div>` : emptyState('🧾', 'Sem gastos registados neste mês.')}
   </section>`;
+
+  if (filterCat && list.length) {
+    const parts = breakdown(list, filterCat);
+    el.querySelector('#expList .chips')?.insertAdjacentHTML('afterend', subsectionHtml(filterCat, parts, sum(list)));
+    const canvas = el.querySelector('#subPie');
+    if (canvas && parts.length) {
+      makeChart(canvas, {
+        type: 'doughnut',
+        data: { labels: parts.map(x => x.name), datasets: [{ data: parts.map(x => x.total), backgroundColor: parts.map(x => x.color), borderWidth: 2, borderColor: getComputedStyle(document.documentElement).getPropertyValue('--surface') }] },
+        options: { cutout: '62%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${c.label}: ${money(c.raw)}` } } } },
+      });
+    }
+  }
 
   wire(el, ctx);
   consumeShared(ctx);
@@ -85,7 +101,8 @@ function reviewHtml() {
             <button class="btn ghost sm" data-rm="${p.id}" aria-label="Remover">✕</button>
           </div>
           <p class="hint" style="margin-top:6px">${p.fileName ? '📎 ' + esc(p.fileName) + ' · ' : ''}${p.items?.length ? `${p.items.length} artigos reconhecidos` : ''}${!p.amount ? ' ⚠️ Valor não encontrado — escreva-o.' : ''}</p>
-          ${p.items?.length ? `<details><summary class="hint">Ver artigos</summary><table class="tbl">${p.items.map(i => `<tr><td>${esc(i.desc)}</td><td class="r num">${money(i.price)}</td></tr>`).join('')}</table></details>` : ''}
+          ${p.items?.length ? checkHtml(p.amount, p.items, p.id) : ''}
+          ${p.items?.length ? `<details open><summary class="hint">Ver artigos</summary>${itemsList(p.items, p.category)}</details>` : ''}
           ${p.raw ? `<details><summary class="hint">Texto lido</summary><pre style="white-space:pre-wrap;font-size:.75rem" class="muted">${esc(p.raw)}</pre></details>` : ''}
         </div>
       </div>`; }).join('')}
@@ -99,10 +116,10 @@ function itemHtml(e) {
     <div class="ico">${c.icon}</div>
     <div class="main"><b>${esc(e.desc || c.name)}</b>
       <small>${esc(e.date)} · ${esc(c.name)} ${src}${e.link ? ` · <a href="${esc(e.link)}" target="_blank" rel="noopener">recibo</a>` : ''}</small>
-      ${e.items?.length ? `<details><summary>${e.items.length} artigos</summary>${e.items.map(i => `${esc(i.desc)} — ${money(i.price)}`).join('<br>')}</details>` : ''}
     </div>
     <div class="amt num">${money(e.amount)}</div>
     <button class="btn ghost sm" data-del="${e.id}" aria-label="Apagar">🗑️</button>
+    ${e.items?.length ? `<details class="item-items"><summary>🧾 ${e.items.length} artigos${checkBadge(e.amount, e.items)}</summary>${itemsList(e.items, e.category)}</details>` : ''}
   </div>`;
 }
 
@@ -158,6 +175,11 @@ function wire(el, ctx) {
     });
   });
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { pending = pending.filter(p => p.id !== b.dataset.rm); ctx.refresh(); });
+  el.querySelectorAll('[data-usesum]').forEach(b => b.onclick = () => {
+    const p = pending.find(x => x.id === b.dataset.usesum);
+    const c = checkItems(p.amount, p.items);
+    if (c) { p.amount = c.sum; ctx.refresh(); toast('Total = soma dos artigos', 'ok'); }
+  });
   el.querySelector('#discardAll')?.addEventListener('click', () => { pending = []; ctx.refresh(); });
   el.querySelector('#saveAll')?.addEventListener('click', e => saveAll(e.currentTarget));
 }
@@ -232,3 +254,43 @@ async function consumeShared(ctx) {
   if (files.length) processFiles(files, ctx); else if (pending.length) ctx.refresh();
 }
 
+// ---------- artigos, verificação da soma e sub-secções ----------
+/** Lista de artigos: nome à esquerda, preço à direita, na mesma linha. */
+function itemsList(items, category) {
+  const showSub = category === 'mercearia';
+  return `<div class="items-list">${items.map(i => {
+    const s = showSub ? SUB[classifyItem(i.desc)] : null;
+    return `<div class="it-row${i.price < 0 ? ' neg' : ''}">${s ? `<span class="it-ico" title="${esc(s.name)}">${s.icon}</span>` : ''}<span class="it-desc">${esc(i.desc)}</span><span class="it-price num">${money(i.price)}</span></div>`;
+  }).join('')}</div>`;
+}
+
+/** Verificação na revisão: total da fatura vs soma dos artigos. */
+function checkHtml(total, items, pid) {
+  const c = checkItems(total, items);
+  if (!c) return '';
+  if (c.ok) return `<p class="check ok">✔ A soma dos ${items.length} artigos (${money(c.sum)}) confere com o total da fatura.</p>`;
+  return `<p class="check bad">⚠️ A soma dos artigos é ${money(c.sum)}, o total da fatura é ${money(total || 0)} (diferença ${money(c.diff)}). Confira o total ou algum artigo que não foi lido.
+    <button class="btn sm" type="button" data-usesum="${pid}">Usar a soma (${money(c.sum)}) como total</button></p>`;
+}
+function checkBadge(total, items) {
+  const c = checkItems(total, items);
+  if (!c) return '';
+  return c.ok ? ' · <span class="good">✔ soma confere</span>' : ` · <span class="bad">⚠️ difere ${money(c.diff)}</span>`;
+}
+
+/** Cartão com a pizza das sub-secções da secção selecionada. */
+function subsectionHtml(catId, parts, total) {
+  const c = catById(catId);
+  const title = catId === 'mercearia' ? 'Sub-secções' : 'Por comerciante';
+  return `<div class="subsec" style="--c:${c.color}">
+    <h3>${c.icon} ${esc(c.name)} — ${title}</h3>
+    <div class="grid g2" style="align-items:center">
+      <div class="pie-wrap"><canvas id="subPie"></canvas><div class="pie-center"><div><span class="hint">Total</span><b class="num">${money(total)}</b></div></div></div>
+      <div class="legend">${parts.map(p => `
+        <details class="sub-row">
+          <summary><i style="background:${p.color}"></i><span>${p.icon} ${esc(p.name)}</span><b class="num">${money(p.total)}</b><em class="hint">${Math.round(p.total / total * 100)}%</em></summary>
+          ${p.items?.length ? `<div class="items-list">${p.items.slice().sort((a, b) => b.price - a.price).map(i => `<div class="it-row"><span class="it-desc">${esc(i.desc)}${i.where ? ` <small class="hint">· ${esc(i.where)} · ${esc(i.date.slice(8, 10))}/${esc(i.date.slice(5, 7))}</small>` : ''}</span><span class="it-price num">${money(i.price)}</span></div>`).join('')}</div>` : '<p class="hint">Gastos registados sem lista de artigos.</p>'}
+        </details>`).join('')}</div>
+    </div>
+  </div>`;
+}

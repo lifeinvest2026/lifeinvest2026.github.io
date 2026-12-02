@@ -90,23 +90,46 @@ export function detectMerchant(text) {
   return '';
 }
 
+// Linha de quantidade/peso por baixo do nome do artigo: "2 x 1,50   3,00"  ·  "0,456 kg x 2,99 €/kg   1,36"
+const QTY_LINE = /^\s*\d+(?:[.,]\d+)?\s*(?:x|un|uni|kg|g|l|lt)\.?\s*(?:x\s*)?\d+[.,]\d{2}(?:\s*€?\s*\/?\s*(?:kg|un|l|lt))?\s+(-?\d{1,4}[.,]\d{2})\s*[A-Za-z€%*]{0,3}\s*$/i;
+// Descontos / poupanças com valor negativo (entram na verificação da soma).
+const DISCOUNT = /(desconto|desc\.?|poupanca|promo|oferta|cupao|vale)\b/;
+const NOT_ITEM = /total|a pagar|pagamento|entregue|valor|troco|multibanco|cartao|visa|mastercard|\biva\b|imposto|nif|contribuinte|base\s*trib|incidencia|saldo|pontos/;
+
 export function extractItems(text) {
   const items = [];
-  for (const raw of String(text).split(/\r?\n/)) {
-    const l = raw.trim();
+  const lines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length && items.length < 120; i++) {
+    const l = lines[i];
+    const n = norm(l);
+    // Desconto: "DESCONTO DIRETO -0,50"
+    const d = l.match(/^(.*?[a-zA-ZÀ-ÿ]{3,}.*?)\s+-\s?(\d{1,4}[.,]\d{2})\s*[A-Za-z€%*]{0,3}$/);
+    if (d && DISCOUNT.test(norm(d[1])) && !/total/.test(n)) { items.push({ desc: titleCase(d[1].trim()).slice(0, 60), price: -round2(toNumber(d[2])) }); continue; }
+    // Nome do artigo sem preço, com a quantidade e o preço na linha seguinte
+    const next = lines[i + 1] || '';
+    const q = next.match(QTY_LINE);
+    if (q && /[a-zA-ZÀ-ÿ]{3,}/.test(l) && !/\d[.,]\d{2}\s*[A-Za-z€%*]{0,3}$/.test(l) && !NOT_ITEM.test(n) && !SKIP.test(n)) {
+      const desc = cleanDesc(l);
+      if (desc.length >= 3) items.push({ desc: titleCase(desc).slice(0, 60), price: round2(toNumber(q[1])) });
+      i++;
+      continue;
+    }
+    // Artigo e preço na mesma linha
     const m = l.match(/^(.*?[a-zA-ZÀ-ÿ]{3,}.*?)\s+(-?\d{1,4}[.,]\d{2})\s*[A-Za-z€%*]{0,3}$/);
     if (!m) continue;
-    const n = norm(m[1]);
-    if (SKIP.test(n) || /total|a pagar|pagamento|entregue|valor/.test(n)) continue;
-    const desc = m[1]
-      .replace(/^\s*[\d*#]+\s+/, '')
-      .replace(/\s+\d+([.,]\d+)?\s*(x|un|kg|l)\s*\d*[.,]?\d*\s*$/i, '')
-      .replace(/\s{2,}/g, ' ').trim();
+    const nd = norm(m[1]);
+    if (SKIP.test(nd) || NOT_ITEM.test(nd)) continue;
+    const desc = cleanDesc(m[1]);
     const price = toNumber(m[2]);
     if (desc.length >= 3 && isFinite(price)) items.push({ desc: titleCase(desc).slice(0, 60), price: round2(price) });
-    if (items.length >= 80) break;
   }
   return items;
+}
+function cleanDesc(s) {
+  return s
+    .replace(/^\s*[\d*#]+\s+/, '')
+    .replace(/\s+\d+([.,]\d+)?\s*(x|un|kg|l)\s*\d*[.,]?\d*\s*$/i, '')
+    .replace(/\s{2,}/g, ' ').trim();
 }
 
 /** Analisa o texto de um recibo/fatura. */
