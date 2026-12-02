@@ -34,14 +34,14 @@
     <h1>Instalar a app no Android</h1>
 
     <div class="pc-only">
-      <p>Aponte a câmara do telemóvel para este código:</p>
+      <p>Aponte a câmara do telemóvel para este código e toque no link que aparecer:</p>
       <div id="qr"></div>
     </div>
 
     <a class="btn" id="dl" href="LifeInvest.apk" download="LifeInvest.apk">⬇️ Descarregar LifeInvest.apk</a>
 
     <ol>
-      <li>Toque em <b>Descarregar</b> (ou leia o código com a câmara).</li>
+      <li>Toque em <b>Descarregar LifeInvest.apk</b> e, se o Chrome avisar, em <b>Transferir mesmo assim</b>.</li>
       <li>Abra o ficheiro <b>LifeInvest.apk</b> nas Transferências.</li>
       <li>Se o Android pedir, permita <b>"Instalar apps desconhecidas"</b> para o Chrome.</li>
       <li>Toque em <b>Atualizar</b> (ou <b>Instalar</b>).</li>
@@ -51,11 +51,13 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script>
-    const apkUrl = new URL('LifeInvest.apk', location.href).href;
+    // O QR abre ESTA página no telemóvel (com o botão de download), e não o .apk diretamente:
+    // muitas câmaras não abrem links .apk e o Chrome descarrega-os em segundo plano, sem nada visível.
+    const pageUrl = location.origin + location.pathname;
     try {
-      new QRCode(document.getElementById('qr'), { text: apkUrl, width: 220, height: 220, colorDark: '#020912', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+      new QRCode(document.getElementById('qr'), { text: pageUrl, width: 220, height: 220, colorDark: '#020912', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
     } catch (e) {
-      document.getElementById('qr').textContent = apkUrl;
+      document.getElementById('qr').textContent = pageUrl;
     }
   </script>
 </body>
