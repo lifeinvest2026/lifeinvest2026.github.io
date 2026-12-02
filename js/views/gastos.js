@@ -1,4 +1,4 @@
-import { addExpenses, removeExpense, updateSettings, uid, today, expensesIn, sum, monthLabel } from '../store.js';
+import { addExpenses, removeExpense, updateSettings, uid, today, thisMonth, expensesIn, sum, monthLabel } from '../store.js';
 import { catById, categoryOptions, norm } from '../categories.js';
 import { parseDocument, parseNote } from '../parser.js';
 import { extractText } from '../ocr.js';
@@ -101,6 +101,7 @@ function reviewHtml() {
             <button class="btn ghost sm" data-rm="${p.id}" aria-label="Remover">✕</button>
           </div>
           <p class="hint" style="margin-top:6px">${p.fileName ? '📎 ' + esc(p.fileName) + ' · ' : ''}${p.items?.length ? `${p.items.length} artigos reconhecidos` : ''}${!p.amount ? ' ⚠️ Valor não encontrado — escreva-o.' : ''}</p>
+          ${allocHtml(p)}
           ${p.items?.length ? checkHtml(p.amount, p.items, p.id) : ''}
           ${p.items?.length ? `<details open><summary class="hint">Ver artigos</summary>${itemsList(p.items, p.category)}</details>` : ''}
           ${p.raw ? `<details><summary class="hint">Texto lido</summary><pre style="white-space:pre-wrap;font-size:.75rem" class="muted">${esc(p.raw)}</pre></details>` : ''}
@@ -172,6 +173,7 @@ function wire(el, ctx) {
       const f = inp.dataset.f;
       p[f] = f === 'amount' ? readNum(inp) : inp.value;
       if (f === 'category') { p.categoryEdited = true; ctx.refresh(); }
+      if (f === 'date') { p.alloc = ''; ctx.refresh(); }
     });
   });
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { pending = pending.filter(p => p.id !== b.dataset.rm); ctx.refresh(); });
@@ -181,10 +183,16 @@ function wire(el, ctx) {
     if (c) { p.amount = c.sum; ctx.refresh(); toast('Total = soma dos artigos', 'ok'); }
   });
   el.querySelector('#discardAll')?.addEventListener('click', () => { pending = []; ctx.refresh(); });
+  el.querySelectorAll('[data-alloc]').forEach(b => b.onclick = () => {
+    const p = pending.find(x => x.id === b.dataset.pid);
+    if (p) { p.alloc = b.dataset.alloc; ctx.refresh(); }
+  });
   el.querySelector('#saveAll')?.addEventListener('click', e => saveAll(e.currentTarget));
 }
 
 async function saveAll(btn) {
+  const undecided = pending.filter(p => needsMonthChoice(p) && !p.alloc);
+  if (undecided.length) { toast(`Escolha em que mês guardar ${undecided.length === 1 ? 'a fatura' : `${undecided.length} faturas`} (mês da fatura ou mês atual)`, 'error'); return; }
   const bad = pending.filter(p => !(p.amount > 0));
   if (bad.length) { toast(`${bad.length} gasto(s) sem valor — preencha ou remova`, 'error'); return; }
   btn.disabled = true;
@@ -195,7 +203,14 @@ async function saveAll(btn) {
       btn.textContent = '☁️ A enviar recibo…';
       try { link = await uploadReceipt(p.file, p.date); } catch (e) { console.warn(e); }
     }
-    toSave.push({ id: uid(), date: p.date || today(), amount: p.amount, category: p.category, desc: p.desc || catById(p.category).name, merchant: p.merchant || '', items: p.items || [], source: p.source, fileName: p.fileName || '', link });
+    // Mês atual: a fatura entra hoje; a data de emissão fica registada na descrição.
+    const toCurrent = needsMonthChoice(p) && p.alloc === 'atual';
+    const baseDesc = p.desc || catById(p.category).name;
+    toSave.push({
+      id: uid(), date: toCurrent ? today() : (p.date || today()), amount: p.amount, category: p.category,
+      desc: toCurrent ? `${baseDesc} (fatura de ${fmtDate(p.date)})` : baseDesc,
+      merchant: p.merchant || '', items: p.items || [], source: p.source, fileName: p.fileName || '', link,
+    });
     // Aprende: comerciante → categoria escolhida pelo utilizador
     if (p.categoryEdited && p.merchant) {
       const key = norm(p.merchant).trim();
@@ -291,6 +306,23 @@ function subsectionHtml(catId, parts, total) {
           <summary><i style="background:${p.color}"></i><span>${p.icon} ${esc(p.name)}</span><b class="num">${money(p.total)}</b><em class="hint">${Math.round(p.total / total * 100)}%</em></summary>
           ${p.items?.length ? `<div class="items-list">${p.items.slice().sort((a, b) => b.price - a.price).map(i => `<div class="it-row"><span class="it-desc">${esc(i.desc)}${i.where ? ` <small class="hint">· ${esc(i.where)} · ${esc(i.date.slice(8, 10))}/${esc(i.date.slice(5, 7))}</small>` : ''}</span><span class="it-price num">${money(i.price)}</span></div>`).join('')}</div>` : '<p class="hint">Gastos registados sem lista de artigos.</p>'}
         </details>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
+// ---------- mês em que a fatura é guardada ----------
+/** A pergunta só aparece quando o mês da fatura é diferente do mês atual. */
+const needsMonthChoice = p => !!p.date && p.date.slice(0, 7) !== thisMonth();
+const fmtDate = d => (d && d.length >= 10 ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d || '');
+
+function allocHtml(p) {
+  if (!needsMonthChoice(p)) return '';
+  const inv = p.date.slice(0, 7), cur = thisMonth();
+  return `<div class="alloc${p.alloc ? '' : ' ask'}">
+    <p>📅 Esta fatura é de <b>${esc(monthLabel(inv))}</b> (emitida a ${esc(fmtDate(p.date))}). Em que mês a quer guardar?</p>
+    <div class="seg">
+      <button type="button" class="seg-btn ${p.alloc === 'fatura' ? 'on' : ''}" data-alloc="fatura" data-pid="${p.id}">${esc(monthLabel(inv))}<small>mês da fatura</small></button>
+      <button type="button" class="seg-btn ${p.alloc === 'atual' ? 'on' : ''}" data-alloc="atual" data-pid="${p.id}">${esc(monthLabel(cur))}<small>mês atual</small></button>
     </div>
   </div>`;
 }

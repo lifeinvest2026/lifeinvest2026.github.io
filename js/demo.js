@@ -78,7 +78,8 @@ export function demoData() {
     }
     exp(9, 'transporte', pick(['Galp', 'Repsol', 'BP', 'Prio']) + ' Combustível', rnd(60, 85));
     exp(23, 'transporte', pick(['Galp', 'Repsol', 'BP']) + ' Combustível', rnd(55, 80));
-    exp(20, 'transporte', 'Via Verde', rnd(12, 35));
+    exp(20, 'portagens', 'Via Verde', rnd(12, 35));
+    if (Math.random() < 0.4) exp(27, 'portagens', 'Brisa A1', rnd(8, 24));
     exp(13, 'restauracao', 'Restaurante', rnd(35, 85));
     exp(21, 'restauracao', 'Pastelaria', rnd(8, 22));
     if (Math.random() < 0.5) exp(27, 'restauracao', 'Uber Eats', rnd(18, 32));
