@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#020912">
+  <title>LifeInvest — Instalar no Android</title>
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: #020912; color: #eef3f7;
+           font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .box { width: 100%; max-width: 420px; background: #07121e; border: 1px solid #283a4a; border-top: 3px solid #1e90ff; border-radius: 8px; padding: 24px; text-align: center; }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+    .brand img { width: 56px; height: 56px; }
+    .brand b { font-size: 1.6rem; }
+    .gold { color: #e8b63a; }
+    h1 { font-size: 1.05rem; color: #e8b63a; margin: 6px 0 16px; }
+    #qr { background: #fff; padding: 14px; border-radius: 8px; display: inline-block; margin: 6px 0 12px; }
+    #qr img, #qr canvas { display: block; }
+    .btn { display: block; margin: 14px 0 6px; padding: 14px; border-radius: 6px; background: #1e90ff; color: #fff; font-weight: 700; text-decoration: none; font-size: 1.05rem; }
+    ol { text-align: left; color: #8a9eb0; font-size: .9rem; padding-left: 20px; margin: 16px 0 0; }
+    li { margin: 6px 0; }
+    small { color: #8a9eb0; display: block; margin-top: 12px; font-size: .78rem; }
+    .pc-only { display: block; } .phone-only { display: none; }
+    @media (max-width: 600px) { .pc-only { display: none; } .phone-only { display: block; } }
+  </style>
+</head>
+<body>
+  <main class="box">
+    <div class="brand"><img src="../icons/icon.svg" alt=""><b>Life<span class="gold">Invest</span></b></div>
+    <h1>Instalar a app no Android</h1>
+
+    <div class="pc-only">
+      <p>Aponte a câmara do telemóvel para este código:</p>
+      <div id="qr"></div>
+    </div>
+
+    <a class="btn" id="dl" href="LifeInvest.apk" download="LifeInvest.apk">⬇️ Descarregar LifeInvest.apk</a>
+
+    <ol>
+      <li>Toque em <b>Descarregar</b> (ou leia o código com a câmara).</li>
+      <li>Abra o ficheiro <b>LifeInvest.apk</b> nas Transferências.</li>
+      <li>Se o Android pedir, permita <b>"Instalar apps desconhecidas"</b> para o Chrome.</li>
+      <li>Toque em <b>Atualizar</b> (ou <b>Instalar</b>).</li>
+    </ol>
+    <small>Versão do ícone novo · a app atualiza-se sozinha depois de instalada.</small>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    const apkUrl = new URL('LifeInvest.apk', location.href).href;
+    try {
+      new QRCode(document.getElementById('qr'), { text: apkUrl, width: 220, height: 220, colorDark: '#020912', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    } catch (e) {
+      document.getElementById('qr').textContent = apkUrl;
+    }
+  </script>
+</body>
+</html>
