@@ -4,34 +4,30 @@ App de estudo económico pessoal: **Renda, Poupança, Gastos, Economia, Projeç�
 Feita como **PWA** (aplicação web instalável): a mesma app corre em Windows, macOS e Android, com
 ecrã completo no PC e um layout simplificado (barra inferior) no telemóvel.
 
-## Executar no PC
-
-```powershell
-cd C:\Users\eduar\Documents\Claude\Life_Investing_APP
-py -m http.server 5173 --bind 127.0.0.1
-```
-Abra <http://localhost:5173>. No Chrome/Edge clique no ícone **Instalar** da barra de endereço para ter uma app própria.
-
-## Instalar no telemóvel Android e no Mac
-A app tem de estar alojada em **HTTPS** (ex.: GitHub Pages, Netlify ou Firebase Hosting — gratuitos).
-Depois: Android → Chrome → ⋮ → *Instalar app*; Mac → Chrome/Edge → *Instalar* (ou Safari → *Adicionar ao Dock*).
-No Android, a app aparece no menu **Partilhar**: partilhe uma fatura do Gmail/galeria → *Life Investment*.
+## Instalar
+A app é publicada em HTTPS e instala-se a partir do browser:
+Android → Chrome → ⋮ → *Instalar app*; PC/Mac → Chrome/Edge → ícone *Instalar* na barra de endereço.
+No Android, a app aparece no menu **Partilhar**: partilhe uma fatura do Gmail/galeria → *LifeInvest*.
 
 ## Ligar a conta Google (Sheets + Drive)
 O login é feito na página oficial da Google (OAuth). **A app nunca usa nem guarda a password.**
-1. <https://console.cloud.google.com> → criar projeto *Life Investment*.
+1. <https://console.cloud.google.com> → criar um projeto.
 2. *APIs e serviços → Biblioteca*: ativar **Google Sheets API** e **Google Drive API**.
-3. *Ecrã de consentimento OAuth*: tipo **Externo**, modo **Teste**, adicionar a sua conta Gmail como *utilizador de teste*.
+3. *Ecrã de consentimento OAuth*: tipo **Externo**, modo **Teste**, adicionar as contas Gmail autorizadas como *utilizadores de teste*.
 4. *Credenciais → Criar → ID de cliente OAuth → Aplicação Web*. Em *Origens JavaScript autorizadas* adicione
-   `http://localhost:5173` (e o endereço HTTPS onde alojar a app).
-5. Copie o Client ID para `config.js` (`GOOGLE_CLIENT_ID`) ou cole-o em **Definições** na app → *Ligar Google*.
+   apenas o endereço HTTPS onde a app está publicada.
+5. Coloque o Client ID em `config.js` (`GOOGLE_CLIENT_ID`).
 
 A app cria no Drive a pasta **Life Investment** com a folha **Life Investment - Dados** (abas Renda, Gastos,
-Poupanca, Info) e a subpasta **Recibos** (fotos/PDF das faturas).
+Poupanca, Apagados, Info) e a subpasta **Recibos** (fotos/PDF das faturas).
+
+## Sincronização entre dispositivos
+Vários dispositivos ligados à **mesma conta Google** partilham os dados. A app **junta** o que cada um regista
+(cada registo guarda a hora da última alteração; os apagados ficam na aba *Apagados*), por isso nada se perde.
+Sincroniza ao abrir a app, ao voltar a ela, 3 s depois de cada alteração e a cada N minutos (Definições).
 
 ## Verificação diária e atualizações
-Uma vez por dia (ao abrir a app ou a cada hora aberta) a app:
-- sincroniza os dados com o Google Sheets (o lado alterado mais recentemente ganha; envia alterações 5 s depois de cada edição);
+Uma vez por dia a app:
 - procura no Drive o ficheiro `life-investment-version.json`. Para anunciar uma nova versão, coloque-o no Drive:
   ```json
   { "version": "0.2.0", "notes": "Novos gráficos", "url": "https://endereço-da-app-ou-download" }
