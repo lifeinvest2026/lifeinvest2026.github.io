@@ -1,5 +1,6 @@
 // Dados de mercado e simulação: rendimento médio bimestral dos últimos 12 meses, projetado 1 ano (6 bimestres).
-const AV = 'https://www.alphavantage.co/query';
+// Ações: Google Finance (fórmula GOOGLEFINANCE no Google Sheet do utilizador). Tesouro Selic: Banco Central do Brasil.
+import { fetchQuotes } from './google.js';
 const BCB_SELIC = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.4390/dados/ultimos/14?formato=json';
 
 export const DEFAULT_ASSETS = [
@@ -10,7 +11,7 @@ export const DEFAULT_ASSETS = [
   { id: 'SELIC', name: 'Tesouro Selic (Tesouro Nacional)', icon: '🏛️', type: 'selic', color: '#059669' },
 ];
 
-const cacheKey = id => `lifeinvest.mkt.${id}`;
+const cacheKey = id => `lifeinvest.mkt2.${id}`;
 function cached(id) {
   try {
     const c = JSON.parse(localStorage.getItem(cacheKey(id)) || 'null');
@@ -23,34 +24,54 @@ function store(id, data) {
 }
 export const getCached = id => cached(id);
 
-/** Devolve {last, lastDate, bimonthly:[...6], avgBi, currency, source}. */
-export async function fetchAsset(asset, alphaKey) {
-  const c = cached(asset.id);
-  if (c) return c;
-  let data;
-  if (asset.type === 'selic') data = await fetchSelic();
-  else if (asset.type === 'stock') data = await fetchStock(asset.symbol, alphaKey);
-  else throw new Error('Sem cotação pública');
-  store(asset.id, data);
-  return data;
+export const clearCache = () => Object.keys(localStorage).filter(k => k.startsWith('lifeinvest.mkt')).forEach(k => localStorage.removeItem(k));
+
+/**
+ * Cotações de todos os ativos públicos: {id: {data} | {error}}.
+ * data = {last, lastDate, changePct, currency, name, exchange, history:[{d,v}], bimonthly:[...6], avgBi, source}
+ */
+export async function fetchAll(assets) {
+  const out = {};
+  const stocks = [];
+  for (const a of assets) {
+    if (a.type === 'private') continue;
+    const c = cached(a.id);
+    if (c) { out[a.id] = { data: c }; continue; }
+    if (a.type === 'stock') stocks.push(a);
+    else if (a.type === 'selic') {
+      try { const d = await fetchSelic(); store(a.id, d); out[a.id] = { data: d }; } catch (e) { out[a.id] = { error: e.message }; }
+    }
+  }
+  if (stocks.length) {
+    let q;
+    try { q = await fetchQuotes(stocks.map(a => a.symbol)); }
+    catch (e) { stocks.forEach(a => { out[a.id] = { error: e.message }; }); return out; }
+    for (const a of stocks) {
+      const r = q[a.symbol];
+      if (!r || r.error) { out[a.id] = { error: r?.error || 'Sem dados' }; continue; }
+      const d = fromQuote(r);
+      store(a.id, d);
+      out[a.id] = { data: d };
+    }
+  }
+  return out;
 }
 
-async function fetchStock(symbol, key) {
-  if (!key) throw new Error('Falta a chave Alpha Vantage (Definições)');
-  const r = await fetch(`${AV}?function=TIME_SERIES_MONTHLY&symbol=${encodeURIComponent(symbol)}&apikey=${encodeURIComponent(key)}`);
-  const j = await r.json();
-  if (j.Note || j.Information) throw new Error('Limite diário da Alpha Vantage atingido — tente mais tarde');
-  if (j['Error Message']) throw new Error('Símbolo não encontrado');
-  const series = j['Monthly Time Series'];
-  if (!series) throw new Error('Resposta inesperada');
-  const rows = Object.entries(series).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 13);
-  const closes = rows.map(([, v]) => parseFloat(v['4. close']));
+function fromQuote(r) {
+  // Fecho de cada mês (o mês atual usa o preço de agora), do mais recente para o mais antigo.
+  const byMonth = new Map();
+  for (const h of r.history) byMonth.set(h.d.slice(0, 7), h.v);
+  const today = new Date().toLocaleDateString('sv-SE');
+  byMonth.set(today.slice(0, 7), r.price);
+  const closes = [...byMonth.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 13).map(([, v]) => v);
   const bimonthly = [];
   for (let i = 0; i + 2 < closes.length && bimonthly.length < 6; i += 2) bimonthly.push(closes[i] / closes[i + 2] - 1);
+  const history = [...r.history.filter(h => h.d < today), { d: today, v: r.price }];
+  const vals = history.map(h => h.v);
   return {
-    last: closes[0], lastDate: rows[0][0], currency: 'USD', source: 'Alpha Vantage',
-    history: rows.map(([d], i) => ({ d, v: closes[i] })).reverse(),
-    bimonthly, avgBi: avg(bimonthly),
+    last: r.price, lastDate: today, changePct: r.changePct, currency: r.currency || 'USD', name: r.name, exchange: r.exchange,
+    history, high: Math.max(...vals), low: Math.min(...vals), yearChange: vals.length > 1 ? r.price / vals[0] - 1 : null,
+    bimonthly, avgBi: avg(bimonthly), source: 'Google Finance',
   };
 }
 

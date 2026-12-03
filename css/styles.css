@@ -455,3 +455,11 @@ body.demo .topbar { border-bottom-color: var(--projecoes); }
 .new-entry-toggle.ne-right em { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-entry-toggle.ne-right .ne-plus { margin-left: auto; }
 .new-entry-toggle.ne-right em + .ne-plus { margin-left: 4px; }
+/* Investimentos: cartões com cotação e detalhe com gráfico */
+.asset.clickable { cursor: pointer; transition: transform .12s, box-shadow .12s; }
+.asset.clickable:hover { transform: translateY(-2px); box-shadow: 0 6px 22px color-mix(in srgb, var(--c) 25%, transparent); }
+.asset.sel { outline: 2px solid var(--c); outline-offset: -2px; }
+.asset .quote { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.asset .quote b { font-size: 1.45rem; font-weight: 800; }
+.asset-detail { border-top: 4px solid var(--c); }
+.asset-detail .chart-box { height: 280px; }

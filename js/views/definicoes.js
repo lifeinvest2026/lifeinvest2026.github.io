@@ -65,8 +65,9 @@ export function render(el, ctx) {
     </section>
     <section class="card">
       <h2 style="margin-bottom:12px">📈 Dados de mercado</h2>
-      <label class="field"><span>Chave Alpha Vantage (gratuita)</span><input type="password" id="ak" value="${esc(s.alphaKey)}" placeholder="cole aqui a sua chave"></label>
-      <p class="hint" style="margin-top:6px">Obtenha em <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> (25 consultas/dia — a app guarda as cotações do dia).</p>
+      <p>📈 Ações: <b>Google Finance</b>, através do seu Google Sheet (aba "Cotacoes"). Não precisa de chave: basta a conta Google estar ligada.</p>
+      <p style="margin-top:6px">🏛️ Tesouro Selic: <b>Banco Central do Brasil</b>.</p>
+      <p class="hint" style="margin-top:6px">A app guarda as cotações do dia; "Atualizar cotações online" em Investimentos volta a consultar.</p>
     </section>
   </div>
 
@@ -96,7 +97,6 @@ export function render(el, ctx) {
     document.documentElement.dataset.theme = e.target.value;
     ctx.refresh();
   };
-  $('ak').onchange = e => updateSettings(st => { st.alphaKey = e.target.value.trim(); });
   $('syncMin').onchange = e => { updateSettings(st => { st.syncMinutes = Number(e.target.value); }); rescheduleAutoSync(); toast(`Sincronização automática a cada ${e.target.value} min`, 'ok'); };
 
   const connectAndSync = async chooseAccount => {

@@ -43,7 +43,7 @@ Uma vez por dia a app:
 - Os artigos dos recibos alimentam o **Estudo de preços e inflação** (separador Economia).
 
 ## Investimentos
-- Ações (Apple, Tesla, Google e outras que adicionar) — cotações mensais da **Alpha Vantage** (chave gratuita em Definições).
+- Ações (Apple, Tesla, Google e outras que adicionar) — cotações do **Google Finance**, obtidas através do Google Sheet da conta ligada (aba "Cotacoes"); toque num ativo para ver o gráfico de desempenho.
 - **Tesouro Selic** — taxa Selic mensal do Banco Central do Brasil (sem chave).
 - **Anthropic** não está cotada em bolsa → simulação com taxa estimada introduzida manualmente.
 - Cálculo: rendimento médio dos 6 bimestres dos últimos 12 meses, aplicado a 6 bimestres (1 ano).

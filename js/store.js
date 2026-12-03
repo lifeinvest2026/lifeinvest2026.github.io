@@ -10,7 +10,7 @@ const blank = () => ({
   savingsTs: {},  // {'YYYY-MM': hora da última alteração}
   deleted: {},    // {id: hora em que foi apagado}
   settings: {
-    currency: 'EUR', locale: 'pt-PT', alphaKey: '', googleClientId: '',
+    currency: 'EUR', locale: 'pt-PT', googleClientId: '',
     customAssets: [], manualRates: {}, learned: {}, theme: 'dark', syncMinutes: 2,
   },
   meta: { updatedAt: 0, dirty: false, lastDailyCheck: '', lastSync: 0, sheetId: '', folderId: '', receiptsFolderId: '', googleEmail: '', trashFiles: [] },
@@ -40,6 +40,7 @@ function load() {
       s.expenses = (s.expenses || []).map(normExpense);
       s.savingsTs = s.savingsTs || {};
       s.deleted = s.deleted || {};
+      delete s.settings.alphaKey; // a Alpha Vantage deixou de ser usada (cotações do Google Finance)
       // Dados gravados antes da sincronização por junção: ainda não foram juntados com o Google.
       if (!('dirty' in (d.meta || {})) && (s.incomes.length || s.expenses.length || Object.keys(s.savings).length)) s.meta.dirty = true;
       return s;

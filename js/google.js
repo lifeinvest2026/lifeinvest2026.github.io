@@ -17,7 +17,7 @@ const SCOPES = [
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const TOKEN_KEY = 'lifeinvest.gtoken';
-const TABS = ['Renda', 'Gastos', 'Poupanca', 'Apagados', 'Info'];
+const TABS = ['Renda', 'Gastos', 'Poupanca', 'Apagados', 'Info', 'Cotacoes'];
 
 let token = null;
 try { token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { token = null; }
@@ -276,6 +276,61 @@ export function compareVersions(a = '0', b = '0') {
     if (d) return d > 0 ? 1 : -1;
   }
   return 0;
+}
+
+// ---------- cotações (Google Finance) ----------
+// O Google Finance só está disponível através da fórmula GOOGLEFINANCE do Google Sheets: a app escreve
+// as fórmulas na aba "Cotacoes" do seu Google Sheet e lê os resultados. Sem chaves nem serviços externos.
+const colName = n => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const serialToIso = v => new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+
+/** {símbolo: {price, currency, changePct, name, exchange, history:[{d, v}]} | {error}} */
+export async function fetchQuotes(symbols) {
+  if (isDemo()) throw new Error('Modo Demo: as cotações não são consultadas');
+  if (!isConnected()) throw new Error('Ligue a conta Google para ver as cotações (Google Finance)');
+  if (!symbols.length) return {};
+  const id = await ensureSheet();
+  await ensureTabs(id);
+  const write = sep => api(`${SHEETS}/${id}/values:batchUpdate`, {
+    method: 'POST',
+    body: JSON.stringify({
+      valueInputOption: 'USER_ENTERED',
+      data: symbols.map((sym, i) => {
+        const q = `"${String(sym).replace(/"/g, '')}"`, gf = (...a) => `=GOOGLEFINANCE(${[q, ...a].join(sep)})`;
+        return { range: `Cotacoes!${colName(i * 3)}1`, majorDimension: 'COLUMNS', values: [[
+          sym, gf('"price"'), gf('"currency"'), gf('"changepct"'), gf('"name"'), gf('"exchange"'),
+          gf('"close"', `EDATE(TODAY()${sep}-13)`, 'TODAY()', '"WEEKLY"'),
+        ]] };
+      }),
+    }),
+  });
+  const read = () => api(`${SHEETS}/${id}/values:batchGet?${symbols.map((_, i) => 'ranges=' + q(`Cotacoes!${colName(i * 3)}1:${colName(i * 3 + 1)}90`)).join('&')}&valueRenderOption=UNFORMATTED_VALUE`);
+  await api(`${SHEETS}/${id}/values/${q('Cotacoes')}:clear`, { method: 'POST', body: '{}' });
+  let sep = ',';
+  await write(sep);
+  let res;
+  for (let tries = 0; tries < 8; tries++) {
+    res = (await read()).valueRanges.map(v => v.values || []);
+    const cells = res.map(r => String(r[1]?.[0] ?? ''));
+    if (sep === ',' && cells.some(c => /#ERROR|#NAME|#ERRO/i.test(c))) { sep = ';'; await write(sep); continue; } // folha com separador ";"
+    if (!cells.some(c => /loading|a carregar|^$/i.test(c))) break;
+    await sleep(1500);
+  }
+  const out = {};
+  symbols.forEach((sym, i) => {
+    const r = res[i] || [];
+    const cell = k => r[k]?.[0];
+    const price = Number(cell(1));
+    if (!isFinite(price) || typeof cell(1) !== 'number') { out[sym] = { error: 'Símbolo não encontrado no Google Finance' }; return; }
+    const history = r.slice(7).filter(x => typeof x[0] === 'number' && typeof x[1] === 'number').map(x => ({ d: serialToIso(x[0]), v: x[1] }));
+    out[sym] = {
+      price, currency: String(cell(2) || ''), changePct: typeof cell(3) === 'number' ? cell(3) / 100 : null,
+      name: typeof cell(4) === 'string' && !cell(4).startsWith('#') ? cell(4) : '', exchange: typeof cell(5) === 'string' && !cell(5).startsWith('#') ? cell(5) : '',
+      history,
+    };
+  });
+  return out;
 }
 
 /** Fotos/PDF de faturas apagadas: vão para o lixo do Drive (recuperáveis durante 30 dias). */
