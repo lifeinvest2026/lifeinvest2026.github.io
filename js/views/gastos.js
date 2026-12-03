@@ -1,4 +1,4 @@
-import { addExpenses, removeExpense, updateSettings, uid, today, thisMonth, expensesIn, sum, monthLabel } from '../store.js';
+import { getState, addExpenses, removeExpense, updateSettings, uid, today, thisMonth, expensesIn, sum, monthLabel } from '../store.js';
 import { catById, categoryOptions, norm } from '../categories.js';
 import { parseDocument, parseNote } from '../parser.js';
 import { extractText } from '../ocr.js';
@@ -128,7 +128,8 @@ function wire(el, ctx) {
   el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; ctx.refresh(); });
   el.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filterCat = b.dataset.filter; ctx.refresh(); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
-    if (confirm('Apagar este gasto?')) removeExpense(b.dataset.del);
+    const hasFile = !!getState().expenses.find(e => e.id === b.dataset.del)?.link;
+    if (confirm(hasFile ? 'Apagar este gasto?\n\nA foto/PDF da fatura também vai para o lixo do Google Drive (pode recuperá-la lá durante 30 dias).' : 'Apagar este gasto?')) removeExpense(b.dataset.del);
   });
 
   // Foto / ficheiro

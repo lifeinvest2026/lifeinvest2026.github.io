@@ -13,7 +13,7 @@ const blank = () => ({
     currency: 'EUR', locale: 'pt-PT', alphaKey: '', googleClientId: '',
     customAssets: [], manualRates: {}, learned: {}, theme: 'dark', syncMinutes: 2,
   },
-  meta: { updatedAt: 0, dirty: false, lastDailyCheck: '', lastSync: 0, sheetId: '', folderId: '', receiptsFolderId: '', googleEmail: '' },
+  meta: { updatedAt: 0, dirty: false, lastDailyCheck: '', lastSync: 0, sheetId: '', folderId: '', receiptsFolderId: '', googleEmail: '', trashFiles: [] },
 });
 
 // ---------- formato normalizado (igual no telemóvel e no Google Sheet) ----------
@@ -111,7 +111,17 @@ export function removeIncome(id) {
   update(s => { s.incomes = s.incomes.filter(i => i.id !== id); s.deleted[id] = Date.now(); });
 }
 export function removeExpense(id) {
-  update(s => { s.expenses = s.expenses.filter(e => e.id !== id); s.deleted[id] = Date.now(); });
+  const fileId = driveFileId(state.expenses.find(e => e.id === id)?.link);
+  update(s => {
+    s.expenses = s.expenses.filter(e => e.id !== id); s.deleted[id] = Date.now();
+    // A foto/PDF do recibo no Drive vai para o lixo na próxima sincronização.
+    if (fileId && !demo) s.meta.trashFiles = [...new Set([...(s.meta.trashFiles || []), fileId])];
+  });
+}
+/** Id do ficheiro no Drive a partir do link guardado (…/file/d/ID/view ou ?id=ID). */
+export function driveFileId(link) {
+  const m = String(link || '').match(/\/d\/([\w-]{10,})|[?&]id=([\w-]{10,})/);
+  return m ? (m[1] || m[2]) : '';
 }
 /** valor 0 = sem poupança nesse mês (fica registado para chegar aos outros dispositivos). */
 export function setSaving(month, value) {

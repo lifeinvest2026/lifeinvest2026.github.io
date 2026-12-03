@@ -222,6 +222,7 @@ export function sync() {
       const changedMeanwhile = getState().meta.updatedAt !== startedAt;
       updateMeta(m => { m.lastSync = Date.now(); if (!changedMeanwhile) m.dirty = false; });
       if (changedMeanwhile) scheduleSoon();
+      await trashReceipts();
       emit('synced');
       return pulled && pushed ? 'both' : pulled ? 'pulled' : pushed ? 'pushed' : 'same';
     } catch (e) { emit('error'); throw e; }
@@ -275,6 +276,17 @@ export function compareVersions(a = '0', b = '0') {
     if (d) return d > 0 ? 1 : -1;
   }
   return 0;
+}
+
+/** Fotos/PDF de faturas apagadas: vão para o lixo do Drive (recuperáveis durante 30 dias). */
+async function trashReceipts() {
+  for (const id of [...(getState().meta.trashFiles || [])]) {
+    let done = true;
+    try { await api(`${DRIVE}/${id}?fields=id`, { method: 'PATCH', body: JSON.stringify({ trashed: true }) }); }
+    catch (e) { done = /Google (403|404)/.test(e.message); if (!done) console.warn('lixo Drive', id, e); }
+    if (done) updateMeta(m => { m.trashFiles = (m.trashFiles || []).filter(x => x !== id); });
+    if (!done) break; // sem ligação: tenta outra vez na próxima sincronização
+  }
 }
 
 /** Guarda a foto/PDF do recibo no Drive (pasta Life Investment/Recibos). Devolve o link. */
