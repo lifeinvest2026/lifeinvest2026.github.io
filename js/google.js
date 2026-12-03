@@ -325,7 +325,8 @@ export async function fetchQuotes(symbols) {
     if (!isFinite(price) || typeof cell(1) !== 'number') { out[sym] = { error: 'Símbolo não encontrado no Google Finance' }; return; }
     const history = r.slice(7).filter(x => typeof x[0] === 'number' && typeof x[1] === 'number').map(x => ({ d: serialToIso(x[0]), v: x[1] }));
     out[sym] = {
-      price, currency: String(cell(2) || ''), changePct: typeof cell(3) === 'number' ? cell(3) / 100 : null,
+      // Pares CURRENCY:BTCEUR não trazem a moeda: são as 3 últimas letras do par.
+      price, currency: /^[A-Z]{3}$/.test(String(cell(2) || '')) ? String(cell(2)) : (/^CURRENCY:[A-Z0-9]+[A-Z]{3}$/.test(sym) ? sym.slice(-3) : ''), changePct: typeof cell(3) === 'number' ? cell(3) / 100 : null,
       name: typeof cell(4) === 'string' && !cell(4).startsWith('#') ? cell(4) : '', exchange: typeof cell(5) === 'string' && !cell(5).startsWith('#') ? cell(5) : '',
       history,
     };

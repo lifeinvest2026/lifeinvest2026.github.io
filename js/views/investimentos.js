@@ -10,7 +10,7 @@ const results = {};    // id -> {data} | {error}
 let loading = false;
 let openId = '';       // ativo com o detalhe (gráfico de desempenho) aberto
 let adding = false;    // formulário "＋ Adicionar" aberto
-let addKind = 'acao';  // acao | mercado | materia
+let addKind = 'acao';  // acao | mercado | materia | cripto
 let menuId = '';       // ativo com o menu "Eliminar" (aberto ao pressionar e manter)
 
 // Tipos de opção que se podem acrescentar, com sugestões (símbolos do Google Finance).
@@ -23,6 +23,9 @@ const KINDS = {
   ] },
   materia: { label: 'Matéria-prima', icon: '🛢️', color: '#e8b63a', hint: 'ETF da matéria-prima, ex.: GLD (ouro)', presets: [
     ['GLD', 'Ouro', '🥇'], ['SLV', 'Prata', '🥈'], ['USO', 'Petróleo', '🛢️'], ['UNG', 'Gás natural', '🔥'], ['CPER', 'Cobre', '🟠'], ['DBA', 'Agricultura', '🌾'],
+  ] },
+  cripto: { label: 'Cripto', icon: '🪙', color: '#f7931a', hint: 'Código da criptomoeda (fica em euros) ou par do Google Finance, ex.: BTC, ETH, CURRENCY:BTCUSD', presets: [
+    ['CURRENCY:BTCEUR', 'Bitcoin', '₿'], ['CURRENCY:ETHEUR', 'Ethereum', '💠'], ['CURRENCY:SOLEUR', 'Solana', '🟣'], ['CURRENCY:XRPEUR', 'XRP', '✖️'], ['CURRENCY:ADAEUR', 'Cardano', '🔷'], ['CURRENCY:DOGEEUR', 'Dogecoin', '🐕'],
   ] },
 };
 
@@ -38,7 +41,8 @@ function assets() {
 }
 
 function addAsset(symbol, name, kind, icon) {
-  const sym = symbol.trim().toUpperCase();
+  let sym = symbol.trim().toUpperCase();
+  if (kind === 'cripto' && /^[A-Z0-9]{2,10}$/.test(sym)) sym = `CURRENCY:${sym}EUR`; // "BTC" → par em euros
   if (!/^[A-Z0-9.:\-]{1,24}$/.test(sym)) { toast('Símbolo inválido', 'error'); return false; }
   const st = getState().settings;
   if (DEFAULT_ASSETS.some(a => a.id === sym)) {
@@ -186,9 +190,9 @@ const fmtPrice = (v, cur) => {
   catch { return `${v.toFixed(2)} ${cur}`; }
 };
 
-/** Cartão "＋": abre o formulário para acrescentar uma ação, um mercado ou uma matéria-prima. */
+/** Cartão "＋": abre o formulário para acrescentar uma ação, um mercado, uma matéria-prima ou uma criptomoeda. */
 function addCard() {
-  if (!adding) return `<button type="button" class="card add-asset" id="addOpen" aria-label="Adicionar ação, mercado ou matéria-prima"><span class="ne-plus">+</span><span>Adicionar ação, mercado ou matéria-prima</span></button>`;
+  if (!adding) return `<button type="button" class="card add-asset" id="addOpen" aria-label="Adicionar ação, mercado, matéria-prima ou cripto"><span class="ne-plus">+</span><span>Adicionar ação, mercado, matéria-prima ou cripto</span></button>`;
   const k = KINDS[addKind];
   const have = new Set(assets().map(a => a.id));
   const hidden = (getState().settings.hiddenAssets || []).map(id => DEFAULT_ASSETS.find(a => a.id === id)).filter(Boolean);
@@ -245,7 +249,9 @@ function detailHtml(a, principal, r) {
   const d = results[a.id]?.data;
   const isStock = a.type === 'stock';
   const [ex, tk] = a.symbol?.includes(':') ? a.symbol.split(':') : [d?.exchange, a.symbol];
-  const gfLink = isStock && ex && tk ? `https://www.google.com/finance/quote/${encodeURIComponent(tk)}:${encodeURIComponent(ex)}` : '';
+  const pair = ex === 'CURRENCY' && tk?.length > 3 ? `${tk.slice(0, -3)}-${tk.slice(-3)}` : ''; // CURRENCY:BTCEUR → BTC-EUR
+  const gfLink = !isStock ? '' : pair ? `https://www.google.com/finance/quote/${encodeURIComponent(pair)}`
+    : ex && tk ? `https://www.google.com/finance/quote/${encodeURIComponent(tk)}:${encodeURIComponent(ex)}` : '';
   const stat = (lbl, val, cls = '') => `<div class="kpi" style="--c:${a.color}"><div class="lbl">${lbl}</div><div class="val num ${cls}" style="font-size:1.2rem">${val}</div></div>`;
   return `<section class="card asset-detail" id="assetDetail" style="--c:${a.color}">
     <div class="card-head"><h2>${a.icon} ${esc(d?.name || a.name)} <span class="badge">${esc(a.symbol || 'BCB · Selic')}</span></h2>
@@ -255,7 +261,7 @@ function detailHtml(a, principal, r) {
       ${isStock ? `${stat('Cotação', fmtPrice(d.last, d.currency))}
       ${stat('Hoje', d.changePct != null ? (d.changePct >= 0 ? '+' : '') + pct(d.changePct, 2) : '—', d.changePct >= 0 ? 'good' : 'bad')}
       ${stat('12 meses', d.yearChange != null ? (d.yearChange >= 0 ? '+' : '') + pct(d.yearChange) : '—', d.yearChange >= 0 ? 'good' : 'bad')}
-      ${stat('Mín. – máx. 12 meses', `<span style="font-size:.9rem">${d.low.toFixed(2).replace('.', ',')} – ${fmtPrice(d.high, d.currency)}</span>`)}`
+      ${stat('Mín. – máx. 12 meses', `<span style="font-size:.9rem">${fmtPrice(d.low, '')} – ${fmtPrice(d.high, d.currency)}</span>`)}`
       : `${stat('Última taxa mensal', pct(d.history[d.history.length - 1]?.v / 100, 2))}
       ${stat('Acumulado 12 meses', pct(d.history.reduce((m, x) => m * (1 + x.v / 100), 1) - 1), 'good')}
       ${stat('Média bimestral', pct(d.avgBi, 2), 'good')}
