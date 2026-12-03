@@ -1,5 +1,6 @@
 import { getState, updateSettings, savingOf, totalSavings, monthLabel } from '../store.js';
-import { DEFAULT_ASSETS, fetchAll, getCached, clearCache, projectYear } from '../invest.js';
+import { DEFAULT_ASSETS, fetchAll, getCached, clearCache, projectYear, isCryptoAsset, ttlOf } from '../invest.js';
+import { suggestTickers } from '../tickers.js';
 import { isConnected } from '../google.js';
 import { pageHead, money, pct, esc, toast, readNum } from '../ui.js';
 import { makeChart } from '../charts.js';
@@ -7,6 +8,8 @@ import { makeChart } from '../charts.js';
 let base = 'acum';     // acum | mes | custom
 let custom = 1000;
 const results = {};    // id -> {data} | {error}
+let lastCtx = null;    // para a atualização automática
+let autoTimer = null;
 let loading = false;
 let openId = '';       // ativo com o detalhe (gráfico de desempenho) aberto
 let adding = false;    // formulário "＋ Adicionar" aberto
@@ -136,7 +139,26 @@ export async function render(el, ctx) {
     });
   }
 
-  if (!loading && list.some(a => a.type !== 'private' && !results[a.id] && (a.type === 'selic' || isConnected()))) loadAll(ctx, false);
+  lastCtx = ctx;
+  if (!loading && needsLoad(list)) loadAll(ctx, false);
+  // Atualização automática enquanto a secção está aberta (cripto a cada 5 min, ações a cada 15 min).
+  autoTimer ??= setInterval(() => {
+    if (!location.hash.startsWith('#investimentos') || loading || adding || menuId || !lastCtx || document.hidden) return;
+    if (needsLoad(assets())) loadAll(lastCtx, false);
+  }, 60e3);
+}
+
+/** Há cotações em falta ou antigas? (os erros não se repetem sozinhos: use "Atualizar") */
+/** CURRENCY:BTCEUR → BTC · EUR (mais curto nos cartões) */
+const showSym = sym => (sym || '').replace(/^CURRENCY:([A-Z0-9]+?)(EUR|USD)$/, '$1 · $2');
+
+function needsLoad(list) {
+  return list.some(a => {
+    if (a.type === 'private') return false;
+    const r = results[a.id];
+    if (!r) return a.type === 'selic' || isCryptoAsset(a) || isConnected();
+    return !!r.data && Date.now() - (r.data.at || 0) > ttlOf(a) && (a.type === 'selic' || isCryptoAsset(a) || isConnected());
+  });
 }
 
 function assetCard(a, principal, r) {
@@ -152,7 +174,7 @@ function assetCard(a, principal, r) {
     const d = res.data;
     body = d.last != null
       ? `<div class="quote"><b class="num">${fmtPrice(d.last, d.currency)}</b>${d.changePct != null ? `<span class="num ${d.changePct >= 0 ? 'good' : 'bad'}">${d.changePct >= 0 ? '▲' : '▼'} ${pct(Math.abs(d.changePct), 2)} hoje</span>` : ''}</div>
-        <p class="hint" style="margin-top:4px">${d.yearChange != null ? `12 meses: <span class="${d.yearChange >= 0 ? 'good' : 'bad'}">${d.yearChange >= 0 ? '+' : ''}${pct(d.yearChange)}</span> · ` : ''}Google Finance</p>`
+        <p class="hint" style="margin-top:4px">${d.yearChange != null ? `12 meses: <span class="${d.yearChange >= 0 ? 'good' : 'bad'}">${d.yearChange >= 0 ? '+' : ''}${pct(d.yearChange)}</span> · ` : ''}${esc(d.source || 'Google Finance')}</p>`
       : `<div class="quote"><b class="num">${pct(d.history?.[d.history.length - 1]?.v / 100, 2)}</b><span class="hint">ao mês (${esc(d.lastDate || '')})</span></div>
         <p class="hint" style="margin-top:4px">Banco Central do Brasil</p>`;
   }
@@ -160,7 +182,7 @@ function assetCard(a, principal, r) {
   const clickable = a.type !== 'private';
   const kindLbl = a.custom ? KINDS[a.kind]?.label || 'Ação' : '';
   return `<section class="card asset${clickable ? ' clickable' : ''}${openId === a.id ? ' sel' : ''}" style="--c:${a.color}" data-asset="${esc(a.id)}" ${clickable ? `data-open="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${openId === a.id}"` : ''}>
-    <div class="a-top"><span class="a-ico">${a.icon}</span><div style="flex:1"><h3>${esc(a.name)}</h3><span class="badge">${esc(a.symbol || (a.type === 'selic' ? 'BCB · Selic' : 'privada'))}</span>${kindLbl ? ` <span class="badge">${esc(kindLbl)}</span>` : ''}</div></div>
+    <div class="a-top"><span class="a-ico">${a.icon}</span><div style="flex:1;min-width:0"><h3>${esc(a.name)}</h3><span class="badge">${esc(showSym(a.symbol) || (a.type === 'selic' ? 'BCB · Selic' : 'privada'))}</span>${kindLbl ? ` <span class="badge">${esc(kindLbl)}</span>` : ''}</div></div>
     ${menuId === a.id ? `<div class="lp-menu" role="dialog" aria-label="Opções de ${esc(a.name)}">
       <p>Eliminar <b>${esc(a.name)}</b> dos Investimentos?</p>
       <div class="row"><button class="btn danger" type="button" data-del-asset="${esc(a.id)}">🗑️ Eliminar</button><button class="btn" type="button" data-lp-cancel>Cancelar</button></div>
@@ -185,8 +207,9 @@ async function loadAll(ctx, force) {
 }
 
 const fmtPrice = (v, cur) => {
-  if (!cur) return new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); // índices: pontos
-  try { return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: cur }).format(v); }
+  const dec = Math.abs(v) >= 1 ? 2 : Math.abs(v) >= 0.01 ? 4 : 8; // cripto baratas (DOGE, SHIB) precisam de mais casas
+  if (!cur) return new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: dec }).format(v); // índices: pontos
+  try { return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: cur, minimumFractionDigits: 2, maximumFractionDigits: dec }).format(v); }
   catch { return `${v.toFixed(2)} ${cur}`; }
 };
 
@@ -201,8 +224,9 @@ function addCard() {
     <div class="seg" style="margin-bottom:10px">${Object.entries(KINDS).map(([id, x]) => `<button type="button" class="seg-btn ${id === addKind ? 'on' : ''}" data-kind="${id}">${x.icon} ${x.label}</button>`).join('')}</div>
     <div class="chips" style="margin-bottom:10px">${k.presets.filter(([sym]) => !have.has(sym)).map(([sym, name, ico]) => `<button type="button" class="chip" style="--c:${k.color}" data-preset="${esc(sym)}" data-pname="${esc(name)}" data-pico="${ico}">${ico} ${esc(name)}</button>`).join('')}</div>
     <form id="addForm" class="grid g2" style="gap:8px">
-      <label class="field"><span>Símbolo (Google Finance)</span><input type="text" name="sym" placeholder="${esc(k.hint.split('ex.: ')[1]?.split(',')[0] || '')}" autocapitalize="characters" required></label>
-      <label class="field"><span>Nome (opcional)</span><input type="text" name="name" placeholder="ex.: Microsoft"></label>
+      <label class="field"><span>Símbolo (Google Finance)</span><input type="text" name="sym" placeholder="${esc(k.hint.split('ex.: ')[1]?.split(',')[0] || '')}" autocapitalize="characters" autocomplete="off" required></label>
+      <label class="field"><span>Nome (escreva para ver sugestões)</span><input type="text" name="name" placeholder="ex.: ${addKind === 'cripto' ? 'Bitcoin' : addKind === 'materia' ? 'ouro' : addKind === 'mercado' ? 'S&P 500' : 'Microsoft'}" autocomplete="off"></label>
+      <div class="sugg" id="addSugg" role="listbox" aria-label="Sugestões" style="grid-column:1/-1"></div>
       <button class="btn primary" style="grid-column:1/-1">Adicionar ${esc(k.label.toLowerCase())}</button>
     </form>
     <p class="hint" style="margin-top:8px">${esc(k.hint)}.</p>
@@ -220,6 +244,23 @@ function wireAdd(el, ctx) {
   el.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { if (addAsset(b.dataset.preset, b.dataset.pname, addKind, b.dataset.pico)) { adding = false; ctx.refresh(); } });
   el.querySelectorAll('[data-restore]').forEach(b => b.onclick = () => { addAsset(b.dataset.restore, '', 'acao'); ctx.refresh(); });
   const f = el.querySelector('#addForm');
+  const box = el.querySelector('#addSugg');
+  if (f && box) {
+    // Sugestões enquanto escreve o nome ou o símbolo (toque numa para a adicionar).
+    const show = e => {
+      const have = new Set(assets().map(a => a.id));
+      const list = suggestTickers(e.target.value).filter(x => !have.has(x.symbol));
+      box.innerHTML = list.map(x => `<button type="button" class="sugg-item" role="option" style="--c:${KINDS[x.kind].color}" data-sugg="${esc(x.symbol)}" data-sname="${esc(x.name)}" data-skind="${x.kind}">
+        <span class="s-ico">${KINDS[x.kind].icon}</span><span class="s-name">${esc(x.name)}</span><span class="s-sym">${esc(x.symbol.replace(/^CURRENCY:/, '').replace(/EUR$/, ' · €'))}</span><span class="s-kind">${KINDS[x.kind].label}</span></button>`).join('')
+        || (e.target.value.trim().length >= 2 ? `<p class="hint">Sem sugestões — pode escrever o símbolo exato do Google Finance.</p>` : '');
+    };
+    f.sym.addEventListener('input', show);
+    f.name.addEventListener('input', show);
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-sugg]');
+      if (b && addAsset(b.dataset.sugg, b.dataset.sname, b.dataset.skind)) { adding = false; ctx.refresh(); }
+    });
+  }
   if (f) f.onsubmit = e => { e.preventDefault(); if (addAsset(f.sym.value, f.name.value, addKind)) { adding = false; ctx.refresh(); } };
 }
 
@@ -254,7 +295,7 @@ function detailHtml(a, principal, r) {
     : ex && tk ? `https://www.google.com/finance/quote/${encodeURIComponent(tk)}:${encodeURIComponent(ex)}` : '';
   const stat = (lbl, val, cls = '') => `<div class="kpi" style="--c:${a.color}"><div class="lbl">${lbl}</div><div class="val num ${cls}" style="font-size:1.2rem">${val}</div></div>`;
   return `<section class="card asset-detail" id="assetDetail" style="--c:${a.color}">
-    <div class="card-head"><h2>${a.icon} ${esc(d?.name || a.name)} <span class="badge">${esc(a.symbol || 'BCB · Selic')}</span></h2>
+    <div class="card-head"><h2>${a.icon} ${esc(d?.name || a.name)} <span class="badge">${esc(showSym(a.symbol) || 'BCB · Selic')}</span></h2>
       <button class="btn ghost sm" id="closeDetail" aria-label="Fechar">✕</button></div>
     ${!d ? `<p class="hint">${results[a.id]?.error ? '⚠️ ' + esc(results[a.id].error) : loading ? '⏳ A consultar…' : 'Sem dados — toque em "Atualizar cotações online".'}</p>` : `
     <div class="grid g4" style="margin-bottom:14px">

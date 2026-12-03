@@ -1,6 +1,8 @@
 // Dados de mercado e simulação: rendimento médio bimestral dos últimos 12 meses, projetado 1 ano (6 bimestres).
-// Ações: Google Finance (fórmula GOOGLEFINANCE no Google Sheet do utilizador). Tesouro Selic: Banco Central do Brasil.
+// Ações: Google Finance (fórmula GOOGLEFINANCE no Google Sheet do utilizador). Criptomoedas: Binance (API pública).
+// Tesouro Selic: Banco Central do Brasil.
 import { fetchQuotes } from './google.js';
+const BINANCE = 'https://api.binance.com/api/v3';
 const BCB_SELIC = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.4390/dados/ultimos/14?formato=json';
 
 export const DEFAULT_ASSETS = [
@@ -11,18 +13,24 @@ export const DEFAULT_ASSETS = [
   { id: 'SELIC', name: 'Tesouro Selic (Tesouro Nacional)', icon: '🏛️', type: 'selic', color: '#059669' },
 ];
 
-const cacheKey = id => `lifeinvest.mkt2.${id}`;
-function cached(id) {
-  try {
-    const c = JSON.parse(localStorage.getItem(cacheKey(id)) || 'null');
-    if (c && c.day === new Date().toLocaleDateString('sv-SE')) return c.data;
-  } catch { /* ignora */ }
-  return null;
+/** "CURRENCY:BTCEUR" → {base:'BTC', quote:'EUR'} */
+const cryptoPair = sym => { const m = /^CURRENCY:([A-Z0-9]+?)(EUR|USD)$/.exec(sym || ''); return m ? { base: m[1], quote: m[2] } : null; };
+export const isCryptoAsset = a => a.type === 'stock' && a.kind === 'cripto' && !!cryptoPair(a.symbol);
+
+/** Validade das cotações guardadas: cripto 5 min, ações 15 min, Selic (mensal) 6 h. */
+export const ttlOf = a => a.type === 'selic' ? 6 * 3600e3 : isCryptoAsset(a) ? 5 * 60e3 : 15 * 60e3;
+
+const cacheKey = id => `lifeinvest.mkt3.${id}`;
+function cachedRaw(id) {
+  try { return JSON.parse(localStorage.getItem(cacheKey(id)) || 'null')?.data || null; } catch { return null; }
 }
 function store(id, data) {
-  try { localStorage.setItem(cacheKey(id), JSON.stringify({ day: new Date().toLocaleDateString('sv-SE'), data })); } catch { /* cheio */ }
+  data.at = Date.now();
+  try { localStorage.setItem(cacheKey(id), JSON.stringify({ data })); } catch { /* cheio */ }
 }
-export const getCached = id => cached(id);
+/** Última cotação guardada (mesmo que antiga), para mostrar enquanto se atualiza. */
+export const getCached = id => cachedRaw(id);
+const fresh = a => { const c = cachedRaw(a.id); return c && Date.now() - (c.at || 0) < ttlOf(a) ? c : null; };
 
 export const clearCache = () => Object.keys(localStorage).filter(k => k.startsWith('lifeinvest.mkt')).forEach(k => localStorage.removeItem(k));
 
@@ -32,16 +40,22 @@ export const clearCache = () => Object.keys(localStorage).filter(k => k.startsWi
  */
 export async function fetchAll(assets) {
   const out = {};
-  const stocks = [];
+  const stocks = [], cryptos = [];
   for (const a of assets) {
     if (a.type === 'private') continue;
-    const c = cached(a.id);
+    const c = fresh(a);
     if (c) { out[a.id] = { data: c }; continue; }
-    if (a.type === 'stock') stocks.push(a);
+    if (isCryptoAsset(a)) cryptos.push(a);
+    else if (a.type === 'stock') stocks.push(a);
     else if (a.type === 'selic') {
       try { const d = await fetchSelic(); store(a.id, d); out[a.id] = { data: d }; } catch (e) { out[a.id] = { error: e.message }; }
     }
   }
+  // Criptomoedas: Binance (não precisa da conta Google); se a Binance não tiver o par, tenta o Google Finance.
+  await Promise.all(cryptos.map(async a => {
+    try { const d = fromQuote(await binanceQuote(cryptoPair(a.symbol)), 'Binance'); store(a.id, d); out[a.id] = { data: d }; }
+    catch (e) { console.warn('Binance', a.symbol, e); stocks.push(a); }
+  }));
   if (stocks.length) {
     let q;
     try { q = await fetchQuotes(stocks.map(a => a.symbol)); }
@@ -49,7 +63,7 @@ export async function fetchAll(assets) {
     for (const a of stocks) {
       const r = q[a.symbol];
       if (!r || r.error) { out[a.id] = { error: r?.error || 'Sem dados' }; continue; }
-      const d = fromQuote(r);
+      const d = fromQuote(r, 'Google Finance');
       store(a.id, d);
       out[a.id] = { data: d };
     }
@@ -57,7 +71,7 @@ export async function fetchAll(assets) {
   return out;
 }
 
-function fromQuote(r) {
+function fromQuote(r, source) {
   // Fecho de cada mês (o mês atual usa o preço de agora), do mais recente para o mais antigo.
   const byMonth = new Map();
   for (const h of r.history) byMonth.set(h.d.slice(0, 7), h.v);
@@ -72,8 +86,33 @@ function fromQuote(r) {
     last: r.price, lastDate: today, changePct: r.changePct, currency: /^[A-Z]{3}$/.test(r.currency || '') ? r.currency : '', // índices não têm moeda
     name: r.name, exchange: r.exchange,
     history, high: Math.max(...vals), low: Math.min(...vals), yearChange: vals.length > 1 ? r.price / vals[0] - 1 : null,
-    bimonthly, avgBi: avg(bimonthly), source: 'Google Finance',
+    bimonthly, avgBi: avg(bimonthly), source,
   };
+}
+
+const bget = async path => {
+  const r = await fetch(BINANCE + path);
+  if (!r.ok) throw new Error(`Binance ${r.status}`);
+  return r.json();
+};
+/** Cotação de uma criptomoeda na Binance: preço, variação 24 h e fechos semanais dos últimos 13 meses. */
+async function binanceQuote({ base, quote }) {
+  // Par direto (BTCEUR); se não existir em euros, usa o par em USDT e converte com EUR/USDT.
+  const tries = quote === 'EUR' ? [[`${base}EUR`, false], [`${base}USDT`, true]] : [[`${base}USDT`, false], [`${base}USDC`, false]];
+  for (const [pair, toEur] of tries) {
+    let t;
+    try { t = await bget(`/ticker/24hr?symbol=${pair}&type=MINI`); } catch { continue; } // par inexistente
+    const [k, f] = await Promise.all([
+      bget(`/klines?symbol=${pair}&interval=1w&limit=58`),
+      toEur ? bget('/ticker/price?symbol=EURUSDT').then(e => 1 / Number(e.price)) : 1,
+    ]);
+    const price = Number(t.lastPrice) * f, open = Number(t.openPrice) * f;
+    return {
+      price, currency: quote, changePct: open > 0 ? price / open - 1 : null, name: '', exchange: 'Binance',
+      history: k.slice(0, -1).map(x => ({ d: new Date(x[6]).toLocaleDateString('sv-SE'), v: Number(x[4]) * f })), // sem a semana em curso
+    };
+  }
+  throw new Error('Criptomoeda não encontrada na Binance');
 }
 
 async function fetchSelic() {
