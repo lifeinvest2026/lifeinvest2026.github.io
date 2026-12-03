@@ -444,3 +444,10 @@ body.demo .topbar { border-bottom-color: var(--projecoes); }
 .alloc .seg-btn small { font-weight: 500; color: var(--muted); font-size: .75rem; }
 .alloc .seg-btn.on { color: var(--gold); }
 @media (max-width: 760px) { .alloc .seg-btn { font-size: .88rem; } }
+.emo-svg { width: 1.1em; height: 1.1em; vertical-align: -0.2em; display: inline-block; }
+/* Renda: "Nova entrada" recolhível */
+.new-entry-toggle { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; color: var(--text); font: inherit; font-size: 1.15rem; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
+.new-entry-toggle .ne-plus { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); font-size: 1.3rem; line-height: 1; flex: none; }
+.new-entry-toggle em { font-style: normal; font-weight: 500; font-size: .8rem; margin-left: auto; }
+.new-entry-toggle:hover .ne-plus { background: color-mix(in srgb, var(--c) 35%, transparent); }
+.new-entry.open .new-entry-body { margin-top: 14px; }

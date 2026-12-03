@@ -2,6 +2,9 @@
 // Cada artigo de um recibo é classificado pelo nome (palavras e abreviaturas típicas dos talões portugueses).
 import { norm } from './categories.js';
 
+// Grão de café (não existe emoji de grão de café): pequeno desenho que se mostra como um ícone.
+const COFFEE_BEAN = '<svg class="emo-svg" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="7.2" ry="10" transform="rotate(35 12 12)" fill="#8a5a33"/><path d="M8.2 5.6c4.2 3 .6 6.6 3.8 9.4 1.7 1.5 2.7 2.4 3.7 3.4" fill="none" stroke="#3b2414" stroke-width="1.7" stroke-linecap="round"/></svg>';
+
 export const SUBCATS = [
   { id: 'limpeza', name: 'Produtos de limpeza', icon: '🧽', color: '#4fc3f7',
     kw: ['detergente', 'deterg', 'lixivia', 'amaciador', 'esponja', 'esfregao', 'limpa', 'multiusos', 'sacos lixo', 'saco lixo', 'papel cozinha', 'rolo cozinha', 'fairy', 'sonasol', 'cif', 'domestos', 'skip', 'presto', 'ajax', 'tira nodoas', 'pastilhas maquina', 'sabao', 'luvas', 'vassoura', 'pano'] },
@@ -23,8 +26,12 @@ export const SUBCATS = [
     kw: ['azeite', 'oleo', 'óleo', 'vinagre', 'margarina', 'galo', 'gallo', 'oliveira da serra'] },
   { id: 'agua', name: 'Água', icon: '💧', color: '#4d8bff',
     kw: ['agua', 'água', 'luso', 'vitalis', 'monchique', 'caldas', 'fastio', 'pedras', 'penacova', 'serra da estrela'] },
+  { id: 'cafe', name: 'Café (grão, moído, cápsulas, líquido)', icon: COFFEE_BEAN, color: '#c08a5a',
+    kw: ['cafe', 'café', 'cafe grao', 'cafe em grao', 'cafe moido', 'cafe soluvel', 'cafe liquido', 'cafe frio', 'cold brew', 'expresso', 'espresso',
+      'descafeinado', 'capsulas', 'caps cafe', 'nespresso', 'dolce gusto', 'tassimo', 'delta', 'nescafe', 'sical', 'buondi', 'tofa', 'camelo',
+      'lavazza', 'starbucks', 'segafredo', 'christina', 'chicoria', 'cevada', 'mistura soluvel'] },
   { id: 'bebidas', name: 'Bebidas', icon: '🥤', color: '#ff8c3a',
-    kw: ['sumo', 'nectar', 'refrigerante', 'coca cola', 'coca-cola', 'cola', 'fanta', 'sprite', '7up', 'ice tea', 'lipton', 'compal', 'cerveja', 'super bock', 'sagres', 'vinho', 'espumante', 'cafe', 'café', 'cha', 'chá', 'delta', 'nescafe', 'sumol', 'licor', 'whisky', 'gin', 'red bull', 'bebida'] },
+    kw: ['sumo', 'nectar', 'refrigerante', 'coca cola', 'coca-cola', 'cola', 'fanta', 'sprite', '7up', 'ice tea', 'lipton', 'compal', 'cerveja', 'super bock', 'sagres', 'vinho', 'espumante', 'cha', 'chá', 'sumol', 'licor', 'whisky', 'gin', 'red bull', 'bebida'] },
   { id: 'congelados', name: 'Congelados', icon: '🧊', color: '#8ab4ff',
     kw: ['congelad', 'gelado', 'gelados', 'douradinhos', 'pizza', 'lasanha cong', 'ervilhas cong'] },
   { id: 'mercearia', name: 'Mercearia (enlatados, açúcar, molhos)', icon: '🥫', color: '#ffc72c',
