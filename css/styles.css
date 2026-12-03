@@ -463,3 +463,15 @@ body.demo .topbar { border-bottom-color: var(--projecoes); }
 .asset .quote b { font-size: 1.45rem; font-weight: 800; }
 .asset-detail { border-top: 4px solid var(--c); }
 .asset-detail .chart-box { height: 280px; }
+/* Investimentos: ＋ adicionar e menu de "pressionar e manter" */
+.asset { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; position: relative; }
+.asset input { -webkit-user-select: text; user-select: text; }
+.lp-menu { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 16px; text-align: center;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: inherit; backdrop-filter: blur(3px); cursor: default; }
+.add-asset { display: flex; flex-direction: column; color: var(--text); font: inherit; }
+button.add-asset { align-items: center; justify-content: center; gap: 10px; min-height: 150px; cursor: pointer; border: 2px dashed var(--line); background: transparent; --c: var(--invest); font-weight: 700; }
+button.add-asset:hover { border-color: var(--invest); }
+button.add-asset .ne-plus { display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); font-size: 1.8rem; line-height: 1; }
+.add-asset.open { border-left: 5px solid var(--c); grid-column: 1 / -1; }
+.add-asset .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.add-asset .seg-btn { font-size: .85rem; padding: 8px 6px; }

@@ -69,7 +69,7 @@ function fromQuote(r) {
   const history = [...r.history.filter(h => h.d < today), { d: today, v: r.price }];
   const vals = history.map(h => h.v);
   return {
-    last: r.price, lastDate: today, changePct: r.changePct, currency: r.currency || 'USD', name: r.name, exchange: r.exchange,
+    last: r.price, lastDate: today, changePct: r.changePct, currency: /^[A-Z]{3}$/.test(r.currency || '') ? r.currency : '', // índices não têm moeda name: r.name, exchange: r.exchange,
     history, high: Math.max(...vals), low: Math.min(...vals), yearChange: vals.length > 1 ? r.price / vals[0] - 1 : null,
     bimonthly, avgBi: avg(bimonthly), source: 'Google Finance',
   };
