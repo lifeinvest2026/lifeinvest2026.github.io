@@ -26,7 +26,7 @@ export const SUBCATS = [
     kw: ['azeite', 'oleo', 'óleo', 'vinagre', 'margarina', 'galo', 'gallo', 'oliveira da serra'] },
   { id: 'agua', name: 'Água', icon: '💧', color: '#4d8bff',
     kw: ['agua', 'água', 'luso', 'vitalis', 'monchique', 'caldas', 'fastio', 'pedras', 'penacova', 'serra da estrela'] },
-  { id: 'cafe', name: 'Café (grão, moído, cápsulas, líquido)', icon: COFFEE_BEAN, color: '#c08a5a',
+  { id: 'cafe', name: 'Café', icon: COFFEE_BEAN, color: '#c08a5a',
     kw: ['cafe', 'café', 'cafe grao', 'cafe em grao', 'cafe moido', 'cafe soluvel', 'cafe liquido', 'cafe frio', 'cold brew', 'expresso', 'espresso',
       'descafeinado', 'capsulas', 'caps cafe', 'nespresso', 'dolce gusto', 'tassimo', 'delta', 'nescafe', 'sical', 'buondi', 'tofa', 'camelo',
       'lavazza', 'starbucks', 'segafredo', 'christina', 'chicoria', 'cevada', 'mistura soluvel'] },

@@ -451,3 +451,7 @@ body.demo .topbar { border-bottom-color: var(--projecoes); }
 .new-entry-toggle em { font-style: normal; font-weight: 500; font-size: .8rem; margin-left: auto; }
 .new-entry-toggle:hover .ne-plus { background: color-mix(in srgb, var(--c) 35%, transparent); }
 .new-entry.open .new-entry-body { margin-top: 14px; }
+.new-entry-toggle > span:not(.ne-plus) { white-space: nowrap; }
+.new-entry-toggle.ne-right em { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-entry-toggle.ne-right .ne-plus { margin-left: auto; }
+.new-entry-toggle.ne-right em + .ne-plus { margin-left: 4px; }

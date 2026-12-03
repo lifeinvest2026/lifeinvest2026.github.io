@@ -1,6 +1,15 @@
 import { setSaving, totalIncome, totalExpense, savingOf, totalSavings, monthLabel, dataMonths } from '../store.js';
 import { pageHead, money, pct, esc, toast, readNum } from '../ui.js';
 
+// Quadro "Valor a poupar este mês": fechado por omissão, abre no retângulo Poupança (＋ à direita).
+// O que se escreve fica guardado enquanto se está na secção (mesmo fechando o quadro) e é
+// descartado ao sair da secção sem guardar.
+let formOpen = false;
+let draft = null; // {month, amount}
+window.addEventListener('hashchange', () => {
+  if (location.hash.slice(1).split('?')[0] !== 'poupanca') { formOpen = false; draft = null; }
+});
+
 export function render(el, ctx) {
   const m = ctx.month;
   const inc = totalIncome(m), exp = totalExpense(m), sav = savingOf(m);
@@ -8,20 +17,30 @@ export function render(el, ctx) {
   const free = inc - exp - sav;
   const months = dataMonths().filter(k => k <= m).reverse().slice(0, 12);
   const target = inc * 0.2;
+  if (draft && draft.month !== m) draft = null;
+  const savedTxt = sav ? String(sav).replace('.', ',') : '';
+  const hasDraft = draft && draft.amount !== savedTxt;
 
   el.innerHTML = `
   ${pageHead('poupanca', `Quanto vai guardar em ${monthLabel(m)}.`)}
   <div class="grid g2">
-    <section class="card">
-      <h2 style="margin-bottom:12px">🐷 Valor a poupar este mês</h2>
+    <section class="card new-entry${formOpen ? ' open' : ''}" style="align-self:start">
+      <button type="button" class="new-entry-toggle ne-right" id="savToggle" aria-expanded="${formOpen}" aria-controls="savBody" style="--c:var(--poupanca)">
+        <span>🐷 Poupança</span>
+        ${formOpen ? '' : hasDraft ? '<em class="hint">rascunho por guardar</em>' : `<em class="hint">${sav ? 'este mês: <b class="num">' + money(sav) + '</b>' : 'por definir este mês'}</em>`}
+        <span class="ne-plus">${formOpen ? '−' : '+'}</span>
+      </button>
+      <div id="savBody" class="new-entry-body" ${formOpen ? '' : 'hidden'}>
+      <p class="hint" style="margin:0 0 8px">Valor a poupar este mês</p>
       <form id="savForm" class="row" style="align-items:stretch">
-        <input type="text" inputmode="decimal" name="amount" class="big-input" style="flex:1;min-width:140px" value="${sav ? String(sav).replace('.', ',') : ''}" placeholder="0,00">
+        <input type="text" inputmode="decimal" name="amount" class="big-input" style="flex:1;min-width:140px" value="${esc(draft ? draft.amount : savedTxt)}" placeholder="0,00">
         <button class="btn accent" style="--c:var(--poupanca)">Guardar</button>
       </form>
       <div class="chips" style="margin-top:12px">
         ${[0.1, 0.15, 0.2, 0.3].map(p => `<button class="chip" data-p="${p}" style="--c:var(--poupanca)" ${inc ? '' : 'disabled'}>${p * 100}% da renda${inc ? ' · ' + money(inc * p) : ''}</button>`).join('')}
       </div>
       <p class="hint" style="margin-top:12px">💡 Regra prática: poupar pelo menos 20% da renda (${money(target)} este mês).</p>
+      </div>
     </section>
 
     <section class="card" style="text-align:center">
@@ -49,7 +68,14 @@ export function render(el, ctx) {
   </section>`;
 
   const form = el.querySelector('#savForm');
-  const save = v => { setSaving(m, v > 0 ? v : 0); toast('Poupança guardada ✔', 'ok'); };
+  const keepDraft = () => { draft = { month: m, amount: form.amount.value }; };
+  form.addEventListener('input', keepDraft);
+  el.querySelector('#savToggle').onclick = () => {
+    if (formOpen) keepDraft();
+    formOpen = !formOpen;
+    Promise.resolve(ctx.refresh()).then(() => { if (formOpen) el.querySelector('#savForm [name=amount]')?.focus(); });
+  };
+  const save = v => { draft = null; setSaving(m, v > 0 ? v : 0); toast('Poupança guardada ✔', 'ok'); };
   form.onsubmit = e => {
     e.preventDefault();
     const v = form.amount.value.trim() === '' ? 0 : readNum(form.amount);
